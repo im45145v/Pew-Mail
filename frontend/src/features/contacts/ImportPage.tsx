@@ -1,14 +1,15 @@
 import React, { useState, useRef } from 'react';
-import { ContactImport, CSVColumnMapping } from './types';
+import type { ContactImport } from './types';
 import { ContactService } from './services';
 
 interface ImportPageProps {
   organizationId: string;
+  onViewContacts?: () => void;
 }
 
-const ImportPage: React.FC<ImportPageProps> = ({ organizationId }) => {
+const ImportPage: React.FC<ImportPageProps> = ({ organizationId, onViewContacts }) => {
   const [file, setFile] = useState<File | null>(null);
-  const [previewData, setPreviewData] = useState<any[][]>([]);
+  const [previewData, setPreviewData] = useState<string[][]>([]);
   const [columnHeaders, setColumnHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -359,19 +360,19 @@ const ImportPage: React.FC<ImportPageProps> = ({ organizationId }) => {
           <div className="import-results">
             <div className="result-item success">
               <span className="label">Successfully Imported:</span>
-              <span className="value">{importResult.processed_count}</span>
+              <span className="value">{importResult.successful_records}</span>
             </div>
             <div className="result-item warning">
               <span className="label">Duplicates Skipped:</span>
-              <span className="value">{importResult.duplicate_count}</span>
+              <span className="value">{importResult.skipped_records}</span>
             </div>
             <div className="result-item error">
               <span className="label">Errors:</span>
-              <span className="value">{importResult.error_count}</span>
+              <span className="value">{importResult.failed_records}</span>
             </div>
           </div>
           
-          {importResult.error_count > 0 && (
+          {importResult.failed_records > 0 && (
             <div className="error-details">
               <h3>Import Errors</h3>
               <p>Some rows could not be imported. Please check your CSV file and try again.</p>
@@ -387,7 +388,13 @@ const ImportPage: React.FC<ImportPageProps> = ({ organizationId }) => {
             </button>
             <button 
               className="btn btn-primary"
-              onClick={() => window.location.hash = '#/contacts'}
+              onClick={() => {
+                if (onViewContacts) {
+                  onViewContacts();
+                } else {
+                  window.location.hash = '#/contacts';
+                }
+              }}
             >
               View Contacts
             </button>
