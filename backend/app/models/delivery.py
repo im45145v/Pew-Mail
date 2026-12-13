@@ -2,7 +2,7 @@
 Delivery models for email sending and tracking.
 """
 from sqlalchemy import Column, String, ForeignKey, DateTime, JSON
-from sqlalchemy.dialects.postgresql import UUID
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 
@@ -16,7 +16,7 @@ class Delivery(BaseModel):
     status = Column(String, nullable=False)  # e.g., "scheduled", "sent", "failed"
     delivery_method = Column(String, nullable=False)  # e.g., "smtp", "gmail_api", "ses"
     provider_response = Column(JSON, nullable=True)  # Response from delivery provider
-    metadata = Column(JSON, nullable=True)  # Additional delivery details
+    details = Column("metadata", JSON, nullable=True)  # Additional delivery details
 
 
 class DeliveryRecipient(BaseModel):

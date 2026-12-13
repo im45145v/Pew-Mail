@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from app.database.session import get_db
 from app.ai.service import get_ai_service
 from app.ai.document_operations import DocumentOperation
+from app.ai.skills import select_relevant_skills
 from pydantic import BaseModel
 import uuid
 

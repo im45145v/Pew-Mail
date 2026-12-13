@@ -1,4 +1,4 @@
-import {
+import type {
   Contact,
   ContactCreate,
   ContactUpdate,
@@ -7,7 +7,6 @@ import {
   ContactGroupUpdate,
   ContactImport,
   SearchContactsRequest,
-  CSVImportRequest,
   PersonalizationPreviewRequest,
   PersonalizationPreviewResponse,
   RecipientSelectionRequest,
@@ -16,7 +15,7 @@ import {
 
 // Mock API client - in a real implementation, this would use axios or fetch
 class APIClient {
-  async post<T>(url: string, data: any): Promise<T> {
+  async post<T>(url: string, data: unknown): Promise<T> {
     // Mock implementation
     console.log('POST', url, data);
     return Promise.resolve({} as T);
@@ -28,7 +27,7 @@ class APIClient {
     return Promise.resolve({} as T);
   }
 
-  async put<T>(url: string, data: any): Promise<T> {
+  async put<T>(url: string, data: unknown): Promise<T> {
     // Mock implementation
     console.log('PUT', url, data);
     return Promise.resolve({} as T);
@@ -42,6 +41,10 @@ class APIClient {
 }
 
 const apiClient = new APIClient();
+
+// The mock client resolves every call with an empty object, so make sure
+// list endpoints always hand an array to the pages that render them.
+const asList = <T>(value: T[]): T[] => (Array.isArray(value) ? value : []);
 
 export class ContactService {
   async createContact(organizationId: string, contact: ContactCreate): Promise<Contact> {
@@ -65,7 +68,7 @@ export class ContactService {
   }
 
   async searchContacts(organizationId: string, request: SearchContactsRequest): Promise<Contact[]> {
-    return apiClient.post<Contact[]>(`/contacts/search?organization_id=${organizationId}`, request);
+    return asList(await apiClient.post<Contact[]>(`/contacts/search?organization_id=${organizationId}`, request));
   }
 
   // Group management
@@ -74,7 +77,7 @@ export class ContactService {
   }
 
   async listGroups(organizationId: string): Promise<ContactGroup[]> {
-    return apiClient.get<ContactGroup[]>(`/contacts/groups?organization_id=${organizationId}`);
+    return asList(await apiClient.get<ContactGroup[]>(`/contacts/groups?organization_id=${organizationId}`));
   }
 
   async updateGroup(groupId: string, group: ContactGroupUpdate): Promise<ContactGroup> {
@@ -94,7 +97,7 @@ export class ContactService {
   }
 
   async getGroupMembers(groupId: string): Promise<Contact[]> {
-    return apiClient.get<Contact[]>(`/contacts/groups/${groupId}/members`);
+    return asList(await apiClient.get<Contact[]>(`/contacts/groups/${groupId}/members`));
   }
 
   // CSV Import
@@ -108,7 +111,7 @@ export class ContactService {
   }
 
   async getImportHistory(organizationId: string): Promise<ContactImport[]> {
-    return apiClient.get<ContactImport[]>(`/contacts/import/history?organization_id=${organizationId}`);
+    return asList(await apiClient.get<ContactImport[]>(`/contacts/import/history?organization_id=${organizationId}`));
   }
 
   // Personalization

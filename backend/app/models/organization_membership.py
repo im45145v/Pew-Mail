@@ -1,5 +1,5 @@
 from sqlalchemy import Column, ForeignKey, String, Enum, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from app.models.base import UUID  # portable UUID type, see base.py
 import enum
 from app.models.base import BaseModel
 

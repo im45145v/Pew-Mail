@@ -1,6 +1,6 @@
 import enum
 from sqlalchemy import Column, String, ForeignKey, DateTime, Enum
-from sqlalchemy.dialects.postgresql import UUID
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 from app.models.organization_membership import OrganizationRole
 from datetime import datetime, timedelta

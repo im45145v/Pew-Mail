@@ -1,6 +1,6 @@
 import enum
 from sqlalchemy import Column, String, Text, ForeignKey, Integer, JSON, Enum
-from sqlalchemy.dialects.postgresql import UUID
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 from app.models.email.template import TemplateCategory
 

@@ -17,7 +17,8 @@
   margin: 0;
 }
 
-.main-navigation a {
+.main-navigation a,
+.main-navigation button {
   text-decoration: none;
   color: #333;
   padding: 8px 16px;
@@ -25,11 +26,20 @@
   transition: background-color 0.2s;
 }
 
-.main-navigation a:hover {
+.main-navigation button {
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.main-navigation a:hover,
+.main-navigation button:hover {
   background-color: #e9ecef;
 }
 
-.main-navigation a.active {
+.main-navigation a.active,
+.main-navigation button.active {
   background-color: #007bff;
   color: white;
 }

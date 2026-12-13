@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { EmailDocument, EmailSection } from './types';
+import React, { useState } from 'react';
+import type { EmailDocument, EmailSection } from './types';
 import BlockLibrary from './BlockLibrary';
 import EmailCanvas from './EmailCanvas';
 import PropertiesPanel from './PropertiesPanel';
@@ -221,18 +221,19 @@ const EmailEditor: React.FC<EmailEditorProps> = ({ emailId, projectId, onSave })
     try {
       // In a real implementation, this would call the backend API
       // For now, apply operations locally
-      let updatedDocument = { ...emailDocument };
+      const updatedDocument: EmailDocument = { ...emailDocument };
       
       operations.forEach((op) => {
         switch (op.operation_type) {
-          case "add_section":
-            const newSection = {
+          case "add_section": {
+            const newSection: EmailSection = {
               id: `section-${Date.now()}`,
               type: op.data.type,
               props: op.data.props || {}
             };
             updatedDocument.sections = [...updatedDocument.sections, newSection];
             break;
+          }
           
           case "update_section":
             updatedDocument.sections = updatedDocument.sections.map((section) => {
@@ -273,11 +274,6 @@ const EmailEditor: React.FC<EmailEditorProps> = ({ emailId, projectId, onSave })
       console.log('Operations applied successfully:', explanation);
     } catch (error) {
       console.error('Failed to apply operations:', error);
-    }
-      const operation = operations[0];
-      if (operation.operation_type === 'add_section') {
-        addSection(operation.data.type);
-      }
     }
     
     // Hide the AI chat panel after applying operations

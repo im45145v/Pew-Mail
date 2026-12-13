@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     # Frontend URL
     FRONTEND_URL: str = "http://localhost:5173"
     
+    # Directory of PewPew's YAML skills (defaults to <repo>/ai_skills)
+    AI_SKILLS_DIR: Optional[str] = None
+    
     class Config:
         env_file = ".env"
 

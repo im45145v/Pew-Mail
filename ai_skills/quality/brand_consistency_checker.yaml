@@ -1,14 +1,20 @@
 # Brand Consistency Checker Skill
 
----
-
 ## Metadata
 name: "brand_consistency_checker"
 description: "Validates email content and design against brand guidelines, including colors, typography, logos, tone, and writing style. Ensures brand consistency across all communications."
 version: "1.0"
 category: "quality"
+display_name: "Brand Consistency Checker"
 
----
+# Words or phrases in a user request that make PewPew pick this skill
+keywords:
+  - "brand"
+  - "on-brand"
+  - "brand guidelines"
+  - "brand consistency"
+  - "brand deviation"
+  - "logo"
 
 ## Instructions
 instructions: |
@@ -38,8 +44,6 @@ instructions: |
      - If the user approves, apply corrections to the email document.
      - Provide a summary of changes made.
 
----
-
 ## Use Cases
 use_cases:
   - "Check this email for brand consistency before I send it."
@@ -48,15 +52,11 @@ use_cases:
   - "Flag any brand deviations in this email."
   - "I want to make sure our emails are consistent with our brand."
 
----
-
 ## Constraints
 constraints:
   - "Must have access to brand guidelines for the organization/project."
   - "Must not alter the email's core message or intent."
   - "Must flag deviations objectively without opinionated recommendations."
-
----
 
 ## Tools
 tools:

@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 import json
 import logging
 from app.ai.provider import get_ai_provider, AIProvider
-from app.ai.skills import select_relevant_skills, get_all_skills
+from app.ai.skills import AISkill, select_relevant_skills, get_all_skills
 from app.ai.context import ContextAssembler, format_context_for_prompt
 from app.ai.document_operations import DocumentOperation, apply_operations_to_document
 from app.models.email.email import Email
@@ -287,9 +287,9 @@ class AIService:
 You are PewPew, an AI email design assistant for Pew Mail.
 
 Here is the user's request:
-"""
+<request>
 {user_request}
-"""
+</request>
 
 Current email document:
 {json.dumps(email_document, indent=2)}
@@ -308,7 +308,7 @@ Respond ONLY with a JSON array of operations. Do not include additional text.
         
         # Call the AI provider
         response = await self.provider.generate_response(
-            prompt=prompt,
+            messages=[{"role": "user", "content": prompt}],
             max_tokens=2000,
             temperature=temperature,
             model=model

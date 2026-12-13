@@ -2,7 +2,8 @@
 Billing and subscription models.
 """
 from sqlalchemy import Column, String, ForeignKey, DateTime, Boolean, Float
-from sqlalchemy.dialects.postgresql import UUID, JSON
+from sqlalchemy import JSON
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 
@@ -17,7 +18,7 @@ class Billing(BaseModel):
     cancel_at_period_end = Column(Boolean, nullable=False, default=False)
     cancelled_at = Column(DateTime, nullable=True)
     trial_ends_at = Column(DateTime, nullable=True)
-    metadata = Column(JSON, nullable=True)  # Additional billing details
+    details = Column("metadata", JSON, nullable=True)  # Additional billing details
 
 
 class BillingInvoice(BaseModel):
@@ -33,4 +34,4 @@ class BillingInvoice(BaseModel):
     due_date = Column(DateTime, nullable=True)
     url = Column(String, nullable=True)  # Hosted invoice URL
     pdf_url = Column(String, nullable=True)  # PDF download URL
-    metadata = Column(JSON, nullable=True)  # Additional invoice details
+    details = Column("metadata", JSON, nullable=True)  # Additional invoice details

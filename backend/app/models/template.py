@@ -2,7 +2,7 @@
 Template model for reusable email templates.
 """
 from sqlalchemy import Column, String, Text, ForeignKey, JSON
-from sqlalchemy.dialects.postgresql import UUID
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 

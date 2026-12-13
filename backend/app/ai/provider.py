@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, List, AsyncGenerator
 import asyncio
-import aiohttp
+import httpx
 import json
 import logging
 from app.core.config import settings
@@ -43,6 +43,7 @@ class OpenAICompatibleProvider(AIProvider):
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.api_key}"
         }
+        self.timeout = httpx.Timeout(60.0, connect=10.0)
     
     async def generate_response(
         self, 
@@ -62,19 +63,18 @@ class OpenAICompatibleProvider(AIProvider):
             payload["max_tokens"] = max_tokens
             
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
                     f"{self.base_url}/chat/completions",
                     headers=self.headers,
                     json=payload
-                ) as response:
-                    if response.status != 200:
-                        error_text = await response.text()
-                        logger.error(f"AI API error: {response.status} - {error_text}")
-                        raise Exception(f"AI API error: {response.status} - {error_text}")
-                    
-                    result = await response.json()
-                    return result["choices"][0]["message"]["content"]
+                )
+                if response.status_code != 200:
+                    logger.error(f"AI API error: {response.status_code} - {response.text}")
+                    raise Exception(f"AI API error: {response.status_code} - {response.text}")
+
+                result = response.json()
+                return result["choices"][0]["message"]["content"]
         except Exception as e:
             logger.error(f"Error generating AI response: {str(e)}")
             raise
@@ -98,32 +98,31 @@ class OpenAICompatibleProvider(AIProvider):
             payload["max_tokens"] = max_tokens
             
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                async with client.stream(
+                    "POST",
                     f"{self.base_url}/chat/completions",
                     headers=self.headers,
                     json=payload
                 ) as response:
-                    if response.status != 200:
-                        error_text = await response.text()
-                        logger.error(f"AI API error: {response.status} - {error_text}")
-                        raise Exception(f"AI API error: {response.status} - {error_text}")
-                    
-                    async for line in response.content:
-                        if line:
-                            decoded_line = line.decode("utf-8")
-                            if decoded_line.startswith("data: "):
-                                data = decoded_line[6:]  # Remove "data: " prefix
-                                if data.strip() == "[DONE]":
-                                    break
-                                try:
-                                    json_data = json.loads(data)
-                                    delta = json_data["choices"][0].get("delta", {})
-                                    content = delta.get("content", "")
-                                    if content:
-                                        yield content
-                                except json.JSONDecodeError:
-                                    continue
+                    if response.status_code != 200:
+                        error_text = (await response.aread()).decode("utf-8", "replace")
+                        logger.error(f"AI API error: {response.status_code} - {error_text}")
+                        raise Exception(f"AI API error: {response.status_code} - {error_text}")
+
+                    async for line in response.aiter_lines():
+                        if line.startswith("data: "):
+                            data = line[6:]  # Remove "data: " prefix
+                            if data.strip() == "[DONE]":
+                                break
+                            try:
+                                json_data = json.loads(data)
+                                delta = json_data["choices"][0].get("delta", {})
+                                content = delta.get("content", "")
+                                if content:
+                                    yield content
+                            except json.JSONDecodeError:
+                                continue
         except Exception as e:
             logger.error(f"Error streaming AI response: {str(e)}")
             raise

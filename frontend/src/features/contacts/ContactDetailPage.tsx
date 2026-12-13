@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Contact } from './types';
+import type { Contact } from './types';
 import { ContactService } from './services';
 
 interface ContactDetailPageProps {

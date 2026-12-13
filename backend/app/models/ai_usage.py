@@ -2,7 +2,8 @@
 AI Usage model for tracking PewPew interactions.
 """
 from sqlalchemy import Column, String, Integer, ForeignKey, DateTime
-from sqlalchemy.dialects.postgresql import UUID, JSON
+from sqlalchemy import JSON
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 
@@ -18,4 +19,4 @@ class AIUsage(BaseModel):
     output_tokens = Column(Integer, nullable=False)
     model = Column(String, nullable=False)  # e.g., "gpt-4", "claude-3-opus"
     timestamp = Column(DateTime, nullable=False)
-    metadata = Column(JSON, nullable=True)
+    details = Column("metadata", JSON, nullable=True)
