@@ -20,8 +20,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # add your model's MetaData object here
-# for 'autogenerate' support
-from app.database.session import Base
+# for 'autogenerate' support. Every model subclasses app.models.base.Base
+# (not the unused Base in app.database.session); importing app.models
+# registers all of their tables on its metadata.
+import app.models  # noqa: F401
+from app.models.base import Base
 # Main models
 from app.models.user import User
 from app.models.organization import Organization

@@ -12,7 +12,7 @@ Each skill is one YAML file holding a **single YAML document** (a mapping). Do n
 
 ```yaml
 name: "skill_name"            # Required. Unique id: lowercase letters, digits, underscores
-description: "Skill purpose"  # Required. What the skill does (shown to the AI model)
+description: "Skill purpose"  # Required. What the skill does
 version: "1.0"                # Skill version
 category: "quality"           # Defaults to the folder the file is in
 display_name: "Skill Name"    # Human-readable name (defaults to the id in Title Case)
