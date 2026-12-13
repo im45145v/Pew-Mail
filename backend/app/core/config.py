@@ -19,6 +19,18 @@ class Settings(BaseSettings):
     
     # Frontend URL
     FRONTEND_URL: str = "http://localhost:5173"
+    # Extra browser origins allowed to call the API, comma separated
+    CORS_ORIGINS: str = ""
+
+    @property
+    def cors_origins(self) -> list[str]:
+        origins = [self.FRONTEND_URL] + self.CORS_ORIGINS.split(",")
+        cleaned = []
+        for origin in origins:
+            origin = origin.strip().rstrip("/")
+            if origin and origin not in cleaned:
+                cleaned.append(origin)
+        return cleaned
     
     # Directory of PewPew's YAML skills (defaults to <repo>/ai_skills)
     AI_SKILLS_DIR: Optional[str] = None
