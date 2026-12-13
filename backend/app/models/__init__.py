@@ -28,12 +28,11 @@ from .email import (
     EmailVersion,
     EmailComment, EmailCommentReply, ActivityEvent,
     Campaign, CampaignEmail, CampaignStatus,
+    ProviderEvent, EmailAnalyticsAggregate, AnalyticsSource, AnalyticsEventType,
+)
 
-# New models
-from .campaign import Campaign
+# Platform models
 from .template import Template
 from .ai_usage import AIUsage
 from .billing import Billing, BillingInvoice
 from .delivery import Delivery, DeliveryRecipient
-    ProviderEvent, EmailAnalyticsAggregate, AnalyticsSource, AnalyticsEventType
-)
