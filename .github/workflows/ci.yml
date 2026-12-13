@@ -51,3 +51,67 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  docker:
+    name: Docker (build and smoke-test images)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose files
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
+          docker compose -f docker-compose.prod.yml config -q
+      # Same build contexts and Dockerfiles as the compose files
+      - name: Build backend image
+        run: docker build -f backend/Dockerfile -t pew-mail-backend:ci .
+      - name: Build backend dev image
+        run: docker build -f backend/Dockerfile.dev -t pew-mail-backend-dev:ci .
+      - name: Build frontend image
+        run: docker build --build-arg VITE_API_URL=/api -t pew-mail-frontend:ci frontend
+      - name: Start containers
+        # No database: the backend only connects when a request needs one
+        run: |
+          docker network create pew-ci
+          docker run -d --name backend --network pew-ci -p 8000:8000 \
+            -e DATABASE_URL=postgresql+psycopg2://ci:ci@db.invalid:5432/ci \
+            pew-mail-backend:ci
+          docker run -d --name frontend --network pew-ci -p 8080:8080 pew-mail-frontend:ci
+      - name: Backend answers /health
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Backend image has PewPew's YAML skills
+        run: |
+          docker exec backend python -c "
+          from app.ai.skills import load_yaml_skills, resolve_skills_dir
+          skills = load_yaml_skills()
+          print(f'{len(skills)} YAML skills in {resolve_skills_dir()}')
+          assert skills, 'no YAML skills found in the image'
+          "
+      - name: Frontend serves the app and proxies /api to the backend
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8080/ -o /tmp/index.html && break
+            sleep 1
+          done
+          grep -q '<div id="root">' /tmp/index.html
+          curl -fsS http://localhost:8080/api/health | tee /dev/stderr | grep -q healthy
+      - name: Wait for Docker health checks
+        run: |
+          for i in $(seq 1 30); do
+            b=$(docker inspect -f '{{.State.Health.Status}}' backend)
+            f=$(docker inspect -f '{{.State.Health.Status}}' frontend)
+            echo "backend=$b frontend=$f"
+            [ "$b" = healthy ] && [ "$f" = healthy ] && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Container logs
+        if: ${{ always() }}
+        run: |
+          docker logs backend || true
+          docker logs frontend || true

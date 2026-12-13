@@ -1,0 +1,13 @@
+# Build context for the backend images is the repository root
+# (docker build -f backend/Dockerfile .). Only send what they need.
+*
+!backend
+!ai_skills
+
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.env
+**/*.db
+backend/htmlcov/
+backend/.coverage

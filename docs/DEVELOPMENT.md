@@ -3,8 +3,8 @@
 ## Getting Started
 
 ### Prerequisites
-- Python 3.15+
-- Node.js 26+
+- Python 3.11 (the version CI and the Docker images use)
+- Node.js 22
 - Docker and Docker Compose
 - Git
 
@@ -231,13 +231,25 @@ Test types:
 ### Services
 - `postgres`: Database (port 5432)
 - `mailpit`: Email testing (ports 1025, 8025)
+- `backend`: API (port 8000). Built from the repository root with
+  `backend/Dockerfile` so PewPew's skills in `ai_skills/` are in the image
+  (`AI_SKILLS_DIR=/opt/pew-mail/ai_skills`).
+- `frontend`: The built app served by nginx (host port `FRONTEND_PORT`,
+  default 80; nginx listens on 8080 inside the container). Requests to `/api/`
+  are proxied to the backend, and the app is built with `VITE_API_URL=/api`.
 
 ### Commands
 ```bash
-docker-compose up -d        # Start services
-docker-compose down         # Stop services
-docker-compose logs postgres # View database logs
+docker-compose up -d --build  # Build and start services
+docker-compose down           # Stop services
+docker-compose logs postgres  # View database logs
+
+# Live-reloading backend with ./backend and ./ai_skills mounted in
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
+
+CI builds every image and smoke-tests them (the `docker` job in
+`.github/workflows/ci.yml`).
 
 ## Environment Configuration
 
