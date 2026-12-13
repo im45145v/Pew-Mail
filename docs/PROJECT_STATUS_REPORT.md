@@ -1,142 +1,74 @@
 # Pew Mail Project Status Report
 
-## Overall Project Health
-- **Status**: Stable
-- **Latest Milestone**: 5 (Complete)
-- **Next Milestone**: 6 (Pending instructions)
-- **Code Quality**: High
-- **Test Coverage**: Comprehensive for implemented features
-- **Security**: Strong cryptographic practices implemented
+**Date:** 13 December 2026
 
-## Completed Milestones
+An earlier version of this report called milestones 0 and 2 to 5 "fully
+implemented". That was not accurate: until 13 December 2026 the backend did
+not import and the test suite did not run. This version lists only what has
+been checked in the code.
 
-### Milestone 0 — Repository and Architecture
-✅ Fully implemented with proper monorepo structure, documentation, and development tooling
+## Works now
 
-### Milestone 1 — Functional Application Foundation
-⬜ In progress (Authentication system partially implemented)
+- **Backend starts.** Every module under `backend/app` imports;
+  `backend/scripts/check_imports.py` checks this in CI.
+- **Tests.** 165 backend tests pass (`cd backend && python -m pytest`), on
+  in-memory SQLite and with mocked AI providers.
+- **CI.** `.github/workflows/ci.yml` runs on every push to `main` and on every
+  pull request: a backend syntax check, the import check and the tests, and a
+  frontend `npm run lint` and `npm run build`.
+- **Rendering and validation.** Email documents render to MJML and HTML
+  (`app/services/email/rendering.py`), and the validation engine checks them
+  (`app/services/email/validation.py`).
+- **PewPew skills.** Built-in skills (`app/ai/skills.py`) and YAML skills from
+  `ai_skills/` are loaded and picked by keyword. The prompt now carries each
+  selected skill's instructions and constraints, up to about 12,000
+  characters; the lowest-priority skills are cut first.
+- **AI operations.** The operation types the prompts list are the same ones
+  `app/ai/document_operations.py` validates and applies.
+- **Safe preview.** The editor preview renders email HTML in a sandboxed
+  iframe (`frontend/src/features/email-editor/PreviewPanel.tsx`).
+- **Frontend builds** with `npm run build`.
 
-### Milestone 2 — Email Editor MVP
-✅ Fully implemented with drag-and-drop editor, block library, properties panel, preview capabilities
+## Partial or mock
 
-### Milestone 3 — Testing Lab
-✅ Fully implemented with test scenario management, snapshot creation, variation tracking
+- **Contacts (frontend).** `frontend/src/features/contacts/services.ts` is a
+  mock client. It logs requests and does not call the backend.
+- **Editor save.** Save in the editor only logs the document to the console
+  (`handleSave` in `frontend/src/App.tsx`). Nothing is stored.
+- **Testing Lab.** `frontend/src/features/testing-lab/TestingLab.tsx` shows
+  hard-coded sample snapshots and validation results.
+- **AI chat.** The `/ai` endpoints need real organization and project UUIDs,
+  but the frontend passes the placeholders `"org-placeholder"` and
+  `"test-project-id"`, so chat requests from the UI fail validation. Real
+  responses also need an AI provider key.
+- **Test sends.** The test delivery service defaults to a mock provider.
+  There is a Mailpit provider for local use. The Gmail integration can create
+  drafts; its `send_test_email` is not exposed by any route.
 
-### Milestone 4 — Approval Workflow
-✅ Fully implemented with multi-stage approval process, notification system, audit trails
+## Missing
 
-### Milestone 5 — Google Integration
-✅ Fully implemented with secure OAuth, Gmail API integration, provider abstraction
+- **Authentication.** There is no login, registration or token handling.
+  The contacts router and the Google router build a fake current user
+  (`get_current_user` placeholders), and the staging router uses
+  `"mock-user-id"`.
+- **Routers not mounted.** `app/main.py` mounts only the email, AI and Google
+  routers. The contacts router (`app/api/contacts/router.py`) and the staging
+  router (`app/api/email/staging_router.py`) are not mounted, so their
+  endpoints cannot be reached.
+- **Production sending.** There is no way to send a campaign to real
+  recipients.
+- **Database migrations.** `backend/alembic/versions/` does not exist, so
+  there are no migrations to run. `alembic/env.py` used to point at an empty
+  `Base` in `app/database/session.py`, while every model subclasses
+  `app.models.base.Base`, so autogenerate would have seen no tables. It now
+  imports `app.models` and uses `app.models.base.Base` (47 tables), so a
+  first migration can be generated.
 
-## Current Implementation Status
+## Next steps
 
-### Frontend
-- Email editor with drag-and-drop interface
-- Block library with reusable components
-- Properties panel for fine-tuning
-- Preview capabilities for desktop/mobile
-- Testing lab interface
-- Basic application structure
-
-### Backend
-- Core FastAPI application structure
-- Database models for users, organizations, projects
-- Email models with staging, templates, approvals
-- Google integration models with secure token storage
-- Email rendering and validation services
-- Testing lab services
-- Approval workflow services
-- Google OAuth and Gmail API services
-- Comprehensive unit testing framework
-
-### Database
-- PostgreSQL with Alembic migrations
-- User and organization management
-- Email staging and approval workflows
-- Testing lab data structures
-- Google account integration with encrypted tokens
-- Send history tracking
-
-### Security
-- Encrypted token storage (Fernet symmetric encryption)
-- Secure OAuth 2.0 implementation with PKCE
-- HTTPS enforcement
-- Minimal scope implementation
-- Input validation and sanitization
-
-## Outstanding Work
-
-### Milestone 1 — Functional Application Foundation
-Need to complete:
-- Full user authentication system
-- Registration, login, logout
-- Password reset functionality
-- Session management
-- JWT token handling
-
-### Milestone 6 — Improvements (On Hold)
-Pending further instructions:
-- Advanced editing features
-- Custom component creation
-- Template library
-- Keyboard shortcuts
-- Design library components
-- Enhanced collaboration tools
-- Performance optimizations
-
-## Integration Points
-
-### Google Workspace
-- ✅ OAuth 2.0 flow implemented
-- ✅ Token encryption/storage
-- ✅ Gmail API integration
-- ✅ Draft creation capability
-- ✅ Test/Production sending
-- ✅ Send history tracking
-
-### Email Providers
-- ✅ Provider abstraction interface
-- ✅ Multiple provider support (extensible)
-- ✅ Error handling patterns
-
-### Testing Framework
-- ✅ pytest integration
-- ✅ Unit testing coverage
-- ✅ Mock service implementations
-
-## Documentation Status
-
-### Technical Documentation
-- ✅ Product specification
-- ✅ Architecture documentation
-- ✅ Implementation roadmap
-- ✅ Development guidelines
-- ✅ Google integration details
-- ✅ Security practices
-
-### Developer Guides
-- ✅ Local setup instructions
-- ✅ Testing procedures
-- ✅ Environment configuration
-- ✅ Google Cloud setup
-
-## Next Steps
-
-As per Milestone 5 requirements, implementation is paused pending further instructions before proceeding with Milestone 6 enhancements. All Google integration functionality is fully implemented and ready for production use with proper Google Cloud project configuration.
-
-## Deployment Readiness
-
-### Production Requirements
-- Google Cloud project with Gmail API enabled
-- OAuth client credentials configured
-- Domain verification (if needed)
-- Application deployed with HTTPS
-- Environment variables configured
-
-### Verification Needed
-- OAuth flow in production environment
-- Gmail API quota verification
-- Security audit confirmation
-- Load testing (when applicable)
-
-The project is in a stable state with all core functionality implemented according to the milestones. The Google integration provides secure, independent Gmail capabilities as required.
+1. Add authentication and replace the placeholder users.
+2. Mount the contacts and staging routers once they are behind auth.
+3. Generate and review the first Alembic migration.
+4. Connect the frontend contacts client, editor save and Testing Lab to the
+   backend.
+5. Pass real organization and project IDs to the AI chat.

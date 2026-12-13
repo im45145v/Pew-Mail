@@ -3,15 +3,25 @@ from sqlalchemy.orm import Session
 import json
 import logging
 from app.ai.provider import get_ai_provider, AIProvider
-from app.ai.skills import AISkill, select_relevant_skills, get_all_skills
+from app.ai.skills import AISkill, select_relevant_skills, get_all_skills, ALWAYS_INCLUDED_SKILL_ID
 from app.ai.context import ContextAssembler, format_context_for_prompt
-from app.ai.document_operations import DocumentOperation, apply_operations_to_document
+from app.ai.document_operations import (
+    DocumentOperation,
+    apply_operations_to_document,
+    format_operation_types_for_prompt,
+)
 from app.models.email.email import Email
 from app.models.email.version import EmailVersion
 from app.services.email.rendering import email_rendering_service
 import uuid
 
 logger = logging.getLogger(__name__)
+
+# Upper bound on the characters of skill guidance put into one prompt. The six
+# YAML skills plus the built-ins come to roughly 20k characters, so a request
+# that selects many of them is trimmed (lowest priority first) to stay in budget.
+SKILLS_PROMPT_CHAR_LIMIT = 12_000
+NO_SKILLS_TEXT = "No specific design skills applied."
 
 class AIService:
     """Main AI service for PewPew email assistant"""
@@ -194,15 +204,10 @@ class AIService:
         if not email:
             raise ValueError(f"Email with ID {email_id} not found")
         
-        # Convert operations to DocumentOperation objects
-        doc_operations = [
-            DocumentOperation(**op) for op in operations
-        ]
-        
-        # Apply operations to document
+        # Apply operations to document (accepts dicts or DocumentOperation objects)
         updated_document = apply_operations_to_document(
             email.document, 
-            doc_operations
+            operations
         )
         
         # Render the updated document
@@ -277,10 +282,7 @@ class AIService:
             List of operations to apply to the email document
         """
         # Assemble instructions for the AI
-        skill_instructions = "\n".join([
-            f"### {skill.name}:\n{skill.instructions}\n\n"
-            for skill in skills
-        ])
+        skill_instructions = self._format_skills_for_prompt(skills)
         
         # Format the prompt
         prompt = f"""
@@ -294,14 +296,18 @@ Here is the user's request:
 Current email document:
 {json.dumps(email_document, indent=2)}
 
-Relevant skills:
+Relevant skills (follow their instructions and constraints):
 {skill_instructions}
 
 Based on the user's request, suggest specific operations to improve or modify the email.
 Each operation should be a dict with:
-- operation_type: the type of change (e.g., "add_section", "update_section", "delete_section", "update_settings")
+- operation_type: one of the operation types listed below
+- section_id: ID of the section being changed (when the operation type needs one)
 - data: the data required for the operation
 - description: a concise explanation of the change
+
+Operation Types:
+{format_operation_types_for_prompt()}
 
 Respond ONLY with a JSON array of operations. Do not include additional text.
 """
@@ -340,7 +346,7 @@ User Request:
 Context:
 {context_text}
 
-Relevant Design Skills:
+Relevant Design Skills (follow their instructions and constraints):
 {skills_text}
 
 Please create a structured email document that:
@@ -355,7 +361,7 @@ Respond with a JSON object containing:
 2. "explanation": A brief explanation of your design choices
 
 Each operation should have:
-- "operation_type": The type of operation (e.g., "add_section")
+- "operation_type": The type of operation; to build a new email use "add_section", and "update_metadata" for the subject and preheader
 - "data": Operation-specific data
 - "description": Human-readable description of what this operation does
 
@@ -385,7 +391,7 @@ User Request:
 Context:
 {context_text}
 
-Relevant Design Skills:
+Relevant Design Skills (follow their instructions and constraints):
 {skills_text}
 
 Current Email Document:
@@ -398,19 +404,13 @@ Respond with a JSON object containing:
 2. "explanation": A brief explanation of your changes
 
 Each operation should have:
-- "operation_type": The type of operation (e.g., "update_section", "add_section", "remove_section")
+- "operation_type": One of the operation types listed below
 - "section_id": ID of the section being modified (when applicable)
 - "data": Operation-specific data
 - "description": Human-readable description of what this operation does
 
 Operation Types:
-- "add_section": Add a new section to the email
-- "update_section": Update properties of an existing section
-- "remove_section": Remove a section from the email
-- "reorder_sections": Change the order of sections
-- "update_global_style": Update global styling settings
-- "update_metadata": Update email metadata (subject, preheader, etc.)
-- "duplicate_section": Duplicate an existing section
+{format_operation_types_for_prompt()}
 
 Important:
 - Be specific about which sections you're modifying
@@ -420,16 +420,101 @@ Important:
 - Ensure the email remains responsive and accessible
 """
 
-    def _format_skills_for_prompt(self, skills: List[Any]) -> str:
-        """Format skills for inclusion in AI prompts"""
+    @staticmethod
+    def _skills_by_priority(skills: List[Any]) -> List[Any]:
+        """
+        Order skills from highest to lowest priority.
+
+        Skills picked because the request mentions them keep their selection
+        order and come first; the always-included general fundamentals skill
+        comes last, so it is the first to be trimmed when space runs out.
+        """
+        indexed = list(enumerate(skills))
+        indexed.sort(
+            key=lambda item: (getattr(item[1], "skill_id", None) == ALWAYS_INCLUDED_SKILL_ID, item[0])
+        )
+        return [skill for _, skill in indexed]
+
+    @staticmethod
+    def _format_skill_block(skill: Any) -> str:
+        """One skill's full guidance: name, description, instructions, constraints, checklist"""
+        lines = [f"### {skill.name}"]
+        description = (getattr(skill, "description", "") or "").strip()
+        if description:
+            lines.append(description)
+        instructions = (getattr(skill, "instructions", "") or "").strip()
+        if instructions:
+            lines += ["", "Instructions:", instructions]
+        for label, attr in (("Constraints", "constraints"), ("Checklist", "checklist")):
+            items = [str(item).strip() for item in (getattr(skill, attr, None) or []) if str(item).strip()]
+            if items:
+                lines += ["", f"{label}:"] + [f"- {item}" for item in items]
+        return "\n".join(lines)
+
+    def _format_skills_for_prompt(
+        self,
+        skills: List[Any],
+        max_chars: Optional[int] = None,
+    ) -> str:
+        """
+        Format the selected skills' full guidance for an AI prompt.
+
+        Each skill contributes its instructions and constraints (and checklist,
+        if it has one), not just its description. The result stays within
+        ``max_chars`` (default ``SKILLS_PROMPT_CHAR_LIMIT``): skills are added in
+        priority order and, once one does not fit, it and every lower-priority
+        skill is trimmed to a one-line summary while room remains, or left out.
+        Trimmed skills are logged.
+        """
         if not skills:
-            return "No specific design skills applied."
-        
-        skill_lines = []
-        for skill in skills:
-            skill_lines.append(f"- {skill.name}: {skill.description}")
-        
-        return "\n".join(skill_lines)
+            return NO_SKILLS_TEXT
+
+        limit = SKILLS_PROMPT_CHAR_LIMIT if max_chars is None else max_chars
+        separator = "\n\n"
+        ordered = self._skills_by_priority(skills)
+
+        parts: List[str] = []
+        used = 0
+        trimmed: List[Any] = []
+        for skill in ordered:
+            block = self._format_skill_block(skill)
+            cost = len(block) + (len(separator) if parts else 0)
+            if not trimmed and used + cost <= limit:
+                parts.append(block)
+                used += cost
+            else:
+                trimmed.append(skill)
+
+        if not parts and trimmed:
+            # Even the top skill is too long on its own: keep its beginning.
+            marker = "\n[... trimmed to fit the prompt]"
+            first = trimmed.pop(0)
+            parts.append(self._format_skill_block(first)[: max(limit - len(marker), 0)] + marker)
+            used = len(parts[0])
+            logger.warning("Skill %r truncated to fit the %d-character prompt limit", first.name, limit)
+
+        if trimmed:
+            heading = "Also relevant (summary only):"
+            summaries: List[str] = []
+            omitted: List[str] = []
+            room = limit - used - len(separator) - len(heading)
+            for skill in trimmed:
+                line = f"\n- {skill.name}: {(getattr(skill, 'description', '') or '').strip()}"
+                if len(line) <= room:
+                    summaries.append(line)
+                    room -= len(line)
+                else:
+                    omitted.append(skill.name)
+            if summaries:
+                parts.append(heading + "".join(summaries))
+            logger.warning(
+                "Skill guidance over the %d-character prompt limit: sent as summary only: %s; left out: %s",
+                limit,
+                ", ".join(skill.name for skill in trimmed if skill.name not in omitted) or "none",
+                ", ".join(omitted) or "none",
+            )
+
+        return separator.join(parts)
     
     def _parse_ai_response(self, response: str) -> Dict[str, Any]:
         """Parse AI response and extract operations"""
