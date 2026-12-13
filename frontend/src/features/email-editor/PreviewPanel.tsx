@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { EmailDocument } from './types';
+import type { EmailDocument, EmailSection } from './types';
 
 interface PreviewPanelProps {
   document: EmailDocument;
@@ -92,7 +92,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ document, mode }) => {
       `;
     };
 
-    const renderSectionPreview = (section: any) => {
+    const renderSectionPreview = (section: EmailSection): string => {
       const { type, props } = section;
       
       switch (type) {
@@ -107,9 +107,10 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ document, mode }) => {
             </div>
           `;
         
-        case 'heading':
+        case 'heading': {
           const level = props.level || 2;
           return `<h${level}>${props.text || 'Heading Text'}</h${level}>`;
+        }
         
         case 'paragraph':
           return `<p style="text-align: ${props.alignment || 'left'};">${props.content || 'Paragraph text...'}</p>`;
@@ -144,19 +145,20 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ document, mode }) => {
         case 'spacer':
           return `<div style="height: ${props.height || '20px'};"></div>`;
         
-        case 'columns':
+        case 'columns': {
           const columns = props.columns || [];
           return `
             <div class="columns">
-              ${columns.map((col: any) => `
+              ${columns.map(() => `
                 <div class="column">
                   <p>Column content placeholder</p>
                 </div>
               `).join('')}
             </div>
           `;
+        }
         
-        case 'social':
+        case 'social': {
           const links = props.links || [];
           return `
             <div>
@@ -166,6 +168,7 @@ const PreviewPanel: React.FC<PreviewPanelProps> = ({ document, mode }) => {
               `).join(' | ')}
             </div>
           `;
+        }
         
         case 'footer':
           return `<div style="text-align: center; padding: 20px; border-top: 1px solid #eee;">

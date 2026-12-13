@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { EmailDocument } from './types';
+import type { EmailDocument } from './types';
 
 interface Message {
   id: string;
@@ -99,6 +99,7 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({
       setProposalExplanation(data.explanation);
       setIsLoading(false);
     } catch (error) {
+      console.error('AI request failed:', error);
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',

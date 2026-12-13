@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EmailSection } from './types';
+import type { EmailSection } from './types';
 
 interface CanvasSectionProps {
   section: EmailSection;
@@ -60,13 +60,14 @@ const CanvasSection: React.FC<CanvasSectionProps> = ({
           </div>
         );
       
-      case 'heading':
-        const HeadingTag = `h${props.level || 2}` as keyof JSX.IntrinsicElements;
+      case 'heading': {
+        const HeadingTag = `h${props.level || 2}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
         return (
           <div className="section-preview heading">
             <HeadingTag>{props.text || 'Heading Text'}</HeadingTag>
           </div>
         );
+      }
       
       case 'paragraph':
         return (
@@ -121,7 +122,7 @@ const CanvasSection: React.FC<CanvasSectionProps> = ({
         return (
           <div className="section-preview columns">
             <div className="columns-container">
-              {(props.columns || []).map((column: any, index: number) => (
+              {(props.columns || []).map((_column: unknown, index: number) => (
                 <div key={index} className="column">
                   <span>Column {index + 1}</span>
                 </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BlockType } from './types';
+import type { BlockType } from './types';
 
 interface BlockLibraryProps {
   onAddSection: (type: string) => void;
