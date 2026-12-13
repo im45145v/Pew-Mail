@@ -5,9 +5,9 @@
 # /opt/pew-mail/ai_skills, so code and skill edits apply without a rebuild.
 FROM python:3.11-slim
 
-# gcc and libpq-dev build psycopg2; libpq-dev also brings the libpq runtime
+# gcc, libc6-dev and libpq-dev build psycopg2; libpq-dev also brings the libpq runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libpq-dev \
+    && apt-get install -y --no-install-recommends gcc libc6-dev libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

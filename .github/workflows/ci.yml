@@ -66,8 +66,10 @@ jobs:
       - name: Build backend image
         run: docker build -f backend/Dockerfile -t pew-mail-backend:ci .
       - name: Build backend dev image
+        if: ${{ !cancelled() }}
         run: docker build -f backend/Dockerfile.dev -t pew-mail-backend-dev:ci .
       - name: Build frontend image
+        if: ${{ !cancelled() }}
         run: docker build --build-arg VITE_API_URL=/api -t pew-mail-frontend:ci frontend
       - name: Start containers
         # No database: the backend only connects when a request needs one
