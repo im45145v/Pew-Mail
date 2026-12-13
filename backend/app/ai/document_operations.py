@@ -1,7 +1,31 @@
 from typing import Dict, Any, List, Optional, Union
 from pydantic import BaseModel, Field
+import copy
 import uuid
 import re
+
+# The operation types PewPew may propose, in the order they are described to
+# the model. ``DocumentOperationValidator`` accepts exactly these and
+# ``apply_operations_to_document`` applies exactly these, so prompts that list
+# operation types should be built from this mapping rather than typed by hand.
+OPERATION_TYPE_DESCRIPTIONS: Dict[str, str] = {
+    "add_section": 'Append a new section. data: {"type": <section type>, "props": {...}}',
+    "update_section": 'Change props of an existing section. Needs section_id. data: {"props": {...}}',
+    "remove_section": "Remove a section. Needs section_id. data: {}",
+    "reorder_sections": 'Change the order of sections. data: {"order": [<section ids>]}',
+    "update_global_style": "Update global settings such as colors, fonts and width. data: {<setting>: <value>}",
+    "update_metadata": 'Update email metadata. data: {"subject"?, "preheader"?, "name"?}',
+    "duplicate_section": "Copy an existing section and insert the copy after it. Needs section_id. data: {}",
+}
+
+VALID_OPERATION_TYPES = tuple(OPERATION_TYPE_DESCRIPTIONS)
+
+
+def format_operation_types_for_prompt() -> str:
+    """The valid operation types as prompt lines: ``- "name": description``"""
+    return "\n".join(
+        f'- "{name}": {description}' for name, description in OPERATION_TYPE_DESCRIPTIONS.items()
+    )
 
 class DocumentOperation(BaseModel):
     """Represents a structured operation on an email document"""
@@ -21,13 +45,7 @@ class DocumentOperationValidator:
             raise ValueError("Operation type is required")
         
         # Validate operation type
-        valid_operations = [
-            "add_section", "update_section", "remove_section", 
-            "reorder_sections", "update_global_style", "update_metadata",
-            "duplicate_section"
-        ]
-        
-        if operation.operation_type not in valid_operations:
+        if operation.operation_type not in VALID_OPERATION_TYPES:
             raise ValueError(f"Invalid operation type: {operation.operation_type}")
         
         # Validate section ID for operations that require it
@@ -161,43 +179,16 @@ class DocumentOperationValidator:
         
         return color.lower() in named_colors
 
-def apply_operations_to_document(document: Dict[str, Any], operations: List[DocumentOperation]) -> Dict[str, Any]:
-    """Apply a list of operations to an email document"""
-    # Create a deep copy of the document
-    import copy
-    result_document = copy.deepcopy(document)
-    
-    for operation in operations:
-        # Validate operation before applying
-        DocumentOperationValidator.validate_operation(operation)
-        
-        if operation.operation_type == "add_section":
-            result_document = _apply_add_section(result_document, operation)
-        elif operation.operation_type == "update_section":
-            result_document = _apply_update_section(result_document, operation)
-        elif operation.operation_type == "remove_section":
-            result_document = _apply_remove_section(result_document, operation)
-        elif operation.operation_type == "reorder_sections":
-            result_document = _apply_reorder_sections(result_document, operation)
-        elif operation.operation_type == "update_global_style":
-            result_document = _apply_update_global_style(result_document, operation)
-        elif operation.operation_type == "update_metadata":
-            result_document = _apply_update_metadata(result_document, operation)
-        elif operation.operation_type == "duplicate_section":
-            result_document = _apply_duplicate_section(result_document, operation)
-    
-    return result_document
-
 def apply_operations_to_document(
     email_document: Dict[str, Any],
-    operations: List[Dict[str, Any]]
+    operations: List[Union[Dict[str, Any], DocumentOperation]]
 ) -> Dict[str, Any]:
     """
     Apply a list of operations to an email document.
     
     Args:
-        email_document: The current email document
-        operations: List of operations to apply
+        email_document: The current email document (left unchanged)
+        operations: Operations to apply, as dicts or ``DocumentOperation`` objects
         
     Returns:
         The updated email document
@@ -205,16 +196,15 @@ def apply_operations_to_document(
     Raises:
         ValueError: If an operation is invalid
     """
-    # Make a deep copy of the document to avoid modifying the original
-    updated_document = {
-        **email_document,
-        "sections": email_document["sections"].copy()
-    }
+    # Deep copy so the caller's document is never modified
+    updated_document = copy.deepcopy(email_document)
     
-    for operation_dict in operations:
-        # Create a DocumentOperation instance
+    for operation_item in operations:
         try:
-            operation = DocumentOperation(**operation_dict)
+            if isinstance(operation_item, DocumentOperation):
+                operation = operation_item
+            else:
+                operation = DocumentOperation(**operation_item)
             DocumentOperationValidator.validate_operation(operation)
         except Exception as e:
             raise ValueError(f"Invalid operation: {str(e)}")
