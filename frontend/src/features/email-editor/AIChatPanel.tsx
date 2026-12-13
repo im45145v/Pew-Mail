@@ -1,5 +1,32 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { EmailDocument } from './types';
+import { API_BASE_URL } from '../../config';
+
+/** Turn a failed response from the backend into a sentence for the chat. */
+async function describeFailure(response: Response): Promise<string> {
+  let detail = '';
+  try {
+    const body: unknown = await response.json();
+    const raw = typeof body === 'object' && body !== null && 'detail' in body
+      ? (body as { detail: unknown }).detail
+      : undefined;
+    if (typeof raw === 'string') {
+      detail = raw;
+    } else if (Array.isArray(raw)) {
+      // FastAPI validation errors: [{ loc: [...], msg: '...' }, ...]
+      detail = raw
+        .map((item: { loc?: unknown[]; msg?: string }) => {
+          const field = Array.isArray(item.loc) ? item.loc.filter((part) => part !== 'body').join('.') : '';
+          return field ? `${field}: ${item.msg ?? 'invalid'}` : item.msg ?? 'invalid value';
+        })
+        .join('; ');
+    }
+  } catch {
+    // Body was not JSON; fall back to the status line.
+  }
+  const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+  return detail ? `${detail} (HTTP ${status})` : `The server answered HTTP ${status}.`;
+}
 
 interface Message {
   id: string;
@@ -61,52 +88,58 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({
     setIsLoading(true);
 
     try {
-      // Determine if we're modifying an existing email or creating a new one
-      const isNewEmail = !emailId;
-      
-      // Call the backend API
-      const response = await fetch(`http://localhost:8000/api/ai/generate`, {
+      // The backend modifies the document it is sent, or writes a new email
+      // from the brief when no document is sent. Only send a document that has
+      // something to modify.
+      const isNewEmail = emailDocument.sections.length === 0;
+
+      const response = await fetch(`${API_BASE_URL}/ai/generate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          user_request: inputValue,
-          email_document: emailDocument,
+          user_request: userMessage.content,
+          email_document: isNewEmail ? undefined : emailDocument,
+          email_id: emailId || undefined,
           organization_id: organizationId,
           project_id: projectId,
-          email_id: emailId,
         }),
       });
-      
+
       if (!response.ok) {
-        throw new Error(`API request failed: ${response.statusText}`);
+        throw new Error(await describeFailure(response));
       }
-      
-      const data = await response.json();
-      
+
+      const data: { operations?: any[]; explanation?: string } = await response.json();
+
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: isNewEmail 
+        content: isNewEmail
           ? "I'll create a professional email based on your request. Here's what I'm proposing:"
           : "I'll help modify your email based on your request. Here's what I'm suggesting:",
         timestamp: new Date()
       };
-      
+
       setMessages(prev => [...prev, assistantMessage]);
-      setProposedOperations(data.operations);
-      setProposalExplanation(data.explanation);
-      setIsLoading(false);
+      setProposedOperations(Array.isArray(data.operations) ? data.operations : []);
+      setProposalExplanation(data.explanation ?? '');
     } catch (error) {
       console.error('AI request failed:', error);
+      const reason = error instanceof TypeError
+        ? `I couldn't reach the server at ${API_BASE_URL}. Check that the backend is running.`
+        : error instanceof Error && error.message
+          ? error.message
+          : 'Something went wrong.';
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: 'Sorry, I encountered an error processing your request. Please try again.',
+        content: `Sorry, that request failed. ${/[.!?]$/.test(reason) ? reason : `${reason}.`} Please try again.`,
         timestamp: new Date()
       };
       setMessages(prev => [...prev, errorMessage]);
+    } finally {
       setIsLoading(false);
     }
   };
@@ -180,7 +213,7 @@ const AIChatPanel: React.FC<AIChatPanelProps> = ({
               <ul>
                 {proposedOperations.map((op, index) => (
                   <li key={index}>
-                    <strong>{op.operation_type.replace('_', ' ')}</strong>: {op.description}
+                    <strong>{String(op.operation_type ?? 'change').replace(/_/g, ' ')}</strong>: {op.description}
                   </li>
                 ))}
               </ul>
