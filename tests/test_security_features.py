@@ -4,7 +4,6 @@ from fastapi import HTTPException
 from app.core.security import TokenEncryption
 from app.models.user import User
 from app.core.config import settings
-import jwt
 from datetime import datetime, timedelta
 
 
