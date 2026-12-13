@@ -2,7 +2,8 @@
 Billing and subscription models.
 """
 from sqlalchemy import Column, String, ForeignKey, DateTime, Boolean, Float
-from sqlalchemy import JSON, Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from sqlalchemy import JSON
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 

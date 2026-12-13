@@ -24,6 +24,8 @@ export interface ContactGroup {
   id: string;
   name: string;
   description?: string;
+  // Not part of the backend's ContactGroupResponse yet; shown only when present.
+  member_count?: number;
   created_at: string;
   updated_at: string;
 }

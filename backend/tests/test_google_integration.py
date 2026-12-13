@@ -150,8 +150,10 @@ class TestGoogleIntegration:
         mock_db.add.assert_called_once()
         mock_db.commit.assert_called_once()
     
+    # Never refresh real OAuth tokens in tests.
+    @patch.object(GoogleEmailProvider, '_get_credentials', return_value=Mock())
     @patch('app.services.email.google_integration.build')
-    def test_validate_account_success(self, mock_build, mock_db, mock_google_account):
+    def test_validate_account_success(self, mock_build, _mock_creds, mock_db, mock_google_account):
         """Test validating a Google account successfully"""
         # Setup mock service
         mock_service = Mock()
@@ -173,8 +175,10 @@ class TestGoogleIntegration:
         assert mock_google_account.status == GoogleAccountStatus.CONNECTED
         mock_service.users().getProfile().execute.assert_called_once()
     
+    # Never refresh real OAuth tokens in tests.
+    @patch.object(GoogleEmailProvider, '_get_credentials', return_value=Mock())
     @patch('app.services.email.google_integration.build')
-    def test_validate_account_failure(self, mock_build, mock_db, mock_google_account):
+    def test_validate_account_failure(self, mock_build, _mock_creds, mock_db, mock_google_account):
         """Test validating a Google account with failure"""
         # Setup mock service to raise an exception
         mock_service = Mock()
@@ -192,8 +196,10 @@ class TestGoogleIntegration:
         assert is_valid is False
         assert mock_google_account.status == GoogleAccountStatus.ERROR
     
+    # Never refresh real OAuth tokens in tests.
+    @patch.object(GoogleEmailProvider, '_get_credentials', return_value=Mock())
     @patch('app.services.email.google_integration.build')
-    def test_create_draft_success(self, mock_build, mock_db, mock_google_account, mock_staging_snapshot):
+    def test_create_draft_success(self, mock_build, _mock_creds, mock_db, mock_google_account, mock_staging_snapshot):
         """Test creating a Gmail draft successfully"""
         # Setup mock service
         mock_service = Mock()

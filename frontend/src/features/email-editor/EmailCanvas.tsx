@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { EmailSection } from './types';
+import type { EmailSection } from './types';
 import CanvasSection from './CanvasSection';
 
 interface EmailCanvasProps {
