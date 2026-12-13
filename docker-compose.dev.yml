@@ -1,7 +1,6 @@
 # Development override: live-reloading backend with the source mounted in.
 # Use it on top of docker-compose.yml (which provides postgres and mailpit):
 #   docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
-version: '3.8'
 
 services:
   backend:
