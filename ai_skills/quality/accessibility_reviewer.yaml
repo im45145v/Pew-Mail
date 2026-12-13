@@ -1,0 +1,75 @@
+# Accessibility Reviewer Skill
+
+## Metadata
+name: "accessibility_reviewer"
+description: "Reviews an email for accessibility problems (alt text, colour contrast, heading structure, link text, font sizes and the language attribute) and proposes concrete fixes so the email works for screen-reader users and people with low vision."
+version: "1.0"
+category: "quality"
+display_name: "Accessibility Reviewer"
+
+# Words or phrases in a user request that make PewPew pick this skill
+keywords:
+  - "accessibility"
+  - "accessible"
+  - "a11y"
+  - "alt text"
+  - "screen reader"
+  - "contrast"
+  - "wcag"
+  - "colour blind"
+  - "color blind"
+  - "low vision"
+
+## Instructions
+instructions: |
+  1. **Images and alt text**
+     - Every informative image needs an `alt` attribute that says what the image communicates, not what it is ("Register by 12 May", not "banner.png").
+     - Purely decorative images (spacers, dividers, background flourishes) get `alt=""` so screen readers skip them.
+     - Text baked into an image must also appear in the alt text or in live HTML text nearby; many clients block images by default.
+
+  2. **Colour contrast**
+     - Body text needs a contrast ratio of at least 4.5:1 against its background; large text (24px+, or 18.66px+ bold) needs at least 3:1.
+     - Check button labels against the button colour, and text placed over images or gradients against their darkest and lightest areas.
+     - Never use colour alone to carry meaning (e.g. "items in red are required"); add a word or an icon with a label.
+
+  3. **Semantic structure**
+     - Use real heading tags in order: one `<h1>` for the main message, then `<h2>`/`<h3>` without skipping levels.
+     - Add `role="presentation"` to layout tables so screen readers do not announce rows and columns.
+     - Keep the reading order in the HTML the same as the visual order, including on stacked mobile layouts.
+
+  4. **Links and buttons**
+     - Link text must make sense on its own: replace "click here", "read more" and bare URLs with text that names the destination ("Read the full speaker line-up").
+     - Make buttons real links (`<a>`) with at least 44x44px touch targets and visible text, not image-only buttons.
+
+  5. **Text size and readability**
+     - Body text at least 14px (16px preferred), line-height around 1.4 to 1.6, left-aligned rather than justified or centred for long paragraphs.
+     - Avoid all-caps paragraphs; screen readers may spell them out letter by letter.
+
+  6. **Document language and metadata**
+     - Set `lang` on the `<html>` element (e.g. `lang="en"`) and `dir="rtl"` for right-to-left languages, so screen readers use the right voice.
+     - Give the document a meaningful `<title>` that matches the subject line.
+
+  7. **Report and fix**
+     - List each issue with its location, why it matters, its severity (high, medium, low) and the exact fix.
+     - Offer to apply the fixes to the email document; never remove content to "fix" an issue without asking.
+
+## Use Cases
+use_cases:
+  - "Is this email accessible?"
+  - "Check my newsletter for screen reader problems."
+  - "Add alt text to all the images in this email."
+  - "Does this colour scheme have enough contrast?"
+  - "Review this email against WCAG before we send it."
+
+## Constraints
+constraints:
+  - "Must not change the email's message or remove content without the user's approval."
+  - "Must give a specific fix for every issue it reports."
+  - "Must keep fixes within the brand palette where possible, and say so when a brand colour cannot meet contrast requirements."
+  - "Body text must be at least 14px; contrast must meet WCAG 2.1 AA."
+
+## Tools
+tools:
+  - "document_operations"  # Apply fixes to the email document
+  - "email_rendering"      # Render the email to check reading order and contrast
+  - "brand_validation"     # Keep colour fixes within the brand palette
