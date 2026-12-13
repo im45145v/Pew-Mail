@@ -1,14 +1,25 @@
 # Visual Hierarchy Expert Skill
 
----
-
 ## Metadata
 name: "visual_hierarchy_expert"
 description: "Improves email layout and readability by optimizing visual hierarchy, spacing, alignment, and typography. Applies design principles to enhance clarity and engagement."
 version: "1.0"
 category: "email_design"
+display_name: "Visual Hierarchy Expert"
 
----
+# Words or phrases in a user request that make PewPew pick this skill
+keywords:
+  - "hierarchy"
+  - "cluttered"
+  - "clutter"
+  - "readability"
+  - "hard to read"
+  - "spacing"
+  - "alignment"
+  - "typography"
+  - "stand out"
+  - "organize"
+  - "organise"
 
 ## Instructions
 instructions: |
@@ -43,8 +54,6 @@ instructions: |
      - If the user approves, apply changes to the email document.
      - Provide a summary of what was changed.
 
----
-
 ## Use Cases
 use_cases:
   - "My email looks cluttered and hard to read."
@@ -53,15 +62,11 @@ use_cases:
   - "Can you make this email more professional?"
   - "I need help organizing this email for better clarity."
 
----
-
 ## Constraints
 constraints:
   - "Must adhere to brand guidelines for colors, typography, and spacing."
   - "Must not alter the email's core content or purpose."
   - "Must ensure changes improve readability on both desktop and mobile."
-
----
 
 ## Tools
 tools:

@@ -1,0 +1,70 @@
+# Subject Line Writer Skill
+
+## Metadata
+name: "subject_line_writer"
+description: "Writes subject lines and preheaders that get emails opened: short, specific, on-brand, free of spam triggers, with personalization tokens where useful and A/B variants to test."
+version: "1.0"
+category: "email_creation"
+display_name: "Subject Line Writer"
+
+# Words or phrases in a user request that make PewPew pick this skill
+keywords:
+  - "subject line"
+  - "subject"
+  - "preheader"
+  - "pre-header"
+  - "preview text"
+  - "open rate"
+  - "a/b test"
+  - "ab test"
+  - "split test"
+
+## Instructions
+instructions: |
+  1. **Understand the email first**
+     - Read the email's purpose, audience, main offer or news, and any deadline before writing anything.
+     - Use the brand's tone (formal, playful, technical) from the brand profile.
+
+  2. **Write the subject line**
+     - Aim for about 50 characters or fewer (roughly 6 to 9 words) so it is not cut off on mobile; put the most important words first.
+     - Be specific about the value or news ("Your hackathon ticket + venue map" beats "Important update").
+     - Use sentence case. No ALL-CAPS words, no "!!!" or "$$$", at most one emoji, and avoid spam trigger phrases such as "FREE", "act now", "100% guaranteed" or "risk-free".
+     - Do not mislead: the subject must match what the email actually says (also a legal requirement under CAN-SPAM).
+
+  3. **Write the preheader**
+     - 40 to 100 characters that complement the subject line; add the next most useful detail instead of repeating the subject.
+     - Make sure the preheader is set as hidden preview text in the email so clients do not show "View in browser" or the first image's alt text instead.
+
+  4. **Personalize carefully**
+     - Use the platform's personalization tokens (e.g. `{{first_name}}`, `{{company}}`) only where they add relevance.
+     - Always give a fallback for empty values (e.g. `{{first_name | default: "there"}}`) so nobody gets "Hi ,".
+
+  5. **Give A/B variants**
+     - Offer 3 to 5 subject + preheader pairs that each test one different idea (benefit-led, curiosity, urgency, personalization, question).
+     - Label what each variant tests and recommend a primary choice with a one-line reason.
+     - Show the character count for each subject line.
+
+  6. **Apply**
+     - When the user picks a variant, set it as the email's subject and preheader using `document_operations`.
+
+## Use Cases
+use_cases:
+  - "Write a subject line for our newsletter."
+  - "Give me 5 subject line options for the product launch email."
+  - "What should the preheader say?"
+  - "Our open rates are low, can you improve the subject line?"
+  - "Create A/B test variants for this campaign's subject."
+
+## Constraints
+constraints:
+  - "Subject lines should be about 50 characters or fewer."
+  - "The preheader must complement, not repeat, the subject line."
+  - "No ALL-CAPS words, repeated exclamation marks or spam trigger phrases."
+  - "Personalization tokens must have a fallback value."
+  - "Must not promise anything the email does not deliver."
+
+## Tools
+tools:
+  - "document_operations"  # Set the subject line and preheader on the email
+  - "brand_validation"     # Check tone against the brand profile
+  - "content_generation"   # Draft variants

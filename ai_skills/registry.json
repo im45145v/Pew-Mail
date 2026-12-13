@@ -20,6 +20,27 @@
       "category": "quality",
       "file": "quality/brand_consistency_checker.yaml",
       "version": "1.0"
+    },
+    {
+      "name": "subject_line_writer",
+      "description": "Writes subject lines and preheaders that get emails opened: short, specific, spam-safe, personalized where useful, with A/B variants.",
+      "category": "email_creation",
+      "file": "email_creation/subject_line_writer.yaml",
+      "version": "1.0"
+    },
+    {
+      "name": "accessibility_reviewer",
+      "description": "Reviews emails for accessibility: alt text, colour contrast, semantic headings, descriptive link text, font sizes of 14px or more and the language attribute.",
+      "category": "quality",
+      "file": "quality/accessibility_reviewer.yaml",
+      "version": "1.0"
+    },
+    {
+      "name": "deliverability_guard",
+      "description": "Checks emails for spam and inbox problems: unsubscribe link, physical address, image-to-text ratio, Gmail clipping at ~102KB, URL shorteners and mismatched link text.",
+      "category": "quality",
+      "file": "quality/deliverability_guard.yaml",
+      "version": "1.0"
     }
   ]
 }

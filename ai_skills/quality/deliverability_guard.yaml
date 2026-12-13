@@ -1,0 +1,72 @@
+# Deliverability Guard Skill
+
+## Metadata
+name: "deliverability_guard"
+description: "Checks an email for problems that send it to spam or break it in the inbox: missing unsubscribe link or postal address, too much image and too little text, Gmail clipping, URL shorteners and links whose text does not match their destination."
+version: "1.0"
+category: "quality"
+display_name: "Deliverability Guard"
+
+# Words or phrases in a user request that make PewPew pick this skill
+keywords:
+  - "deliverability"
+  - "spam"
+  - "junk"
+  - "promotions tab"
+  - "unsubscribe"
+  - "clipped"
+  - "clipping"
+  - "can-spam"
+  - "ready to send"
+  - "before sending"
+  - "before i send"
+
+## Instructions
+instructions: |
+  1. **Compliance basics**
+     - There must be a visible, working unsubscribe link in the footer (and, for bulk mail, a `List-Unsubscribe` header set by the sending platform).
+     - There must be a physical postal address for the sender (CAN-SPAM); flag it if missing and ask the user for it, never invent one.
+     - The From name and subject must honestly identify the sender and the content.
+
+  2. **Image-to-text balance**
+     - Flag image-only emails and emails where images carry most of the message; aim for roughly 60% text to 40% images or more text.
+     - Key information (offer, date, CTA) must exist as live HTML text, not only inside images.
+
+  3. **Size and Gmail clipping**
+     - Gmail clips messages whose HTML is larger than about 102KB and hides the rest (including the unsubscribe link) behind "View entire message".
+     - Report the HTML size; above ~90KB, suggest removing unused CSS, comments, repeated inline styles and hidden content.
+
+  4. **Links**
+     - No public URL shorteners (bit.ly, tinyurl and similar); they are widely used by spammers and hurt reputation. Use full, branded URLs.
+     - When link text looks like a URL, it must point to that same domain; mismatches look like phishing.
+     - Flag broken, `http://` (non-HTTPS), `localhost` or placeholder links (`#`, `example.com`).
+     - Keep the number of distinct linked domains small and consistent with the sender's brand.
+
+  5. **Content signals**
+     - Flag ALL-CAPS text, runs of "!!!", spam trigger phrases, hidden text (same colour as background) and very large fonts used for urgency.
+     - Check that a plain-text version exists or can be generated.
+
+  6. **Report**
+     - Give a pass/warn/fail list ordered by impact, with the exact location and fix for each item.
+     - Offer to apply safe fixes (e.g. add an unsubscribe placeholder token, expand short links) to the email document; ask before anything that changes the message.
+
+## Use Cases
+use_cases:
+  - "Will this email land in spam?"
+  - "Check this campaign is ready to send."
+  - "Why is Gmail clipping my newsletter?"
+  - "Make sure we have everything needed for CAN-SPAM."
+  - "Our emails keep going to the promotions tab, what can we fix?"
+
+## Constraints
+constraints:
+  - "Must never invent a postal address, sender name or unsubscribe URL; ask the user or use the platform's merge token."
+  - "Must flag a missing unsubscribe link or physical address as a blocking issue."
+  - "Must warn when the HTML size approaches Gmail's ~102KB clipping limit."
+  - "Must not recommend tricks to evade spam filters; only legitimate fixes."
+
+## Tools
+tools:
+  - "document_operations"  # Apply safe fixes to the email document
+  - "email_rendering"      # Render HTML to measure size and inspect links
+  - "content_analysis"     # Detect spammy wording and image-to-text ratio

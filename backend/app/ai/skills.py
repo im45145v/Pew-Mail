@@ -1,7 +1,27 @@
+"""PewPew's AI skills.
+
+Skills come from two places:
+
+* Built-in skills defined in this module (``BUILTIN_SKILLS``).
+* YAML skill files under the repository's ``ai_skills/`` directory (see
+  ``ai_skills/README.md`` for the schema). The directory can be moved with
+  the ``AI_SKILLS_DIR`` setting / environment variable.
+
+Precedence: a YAML skill whose ``name`` equals a built-in skill id
+**overrides** the built-in skill, so skills can be tuned by editing YAML
+without touching code. A YAML file that cannot be read, does not parse or is
+missing required fields is logged as a warning and skipped; it never stops
+the application from starting.
+"""
 from typing import Dict, Any, List, Optional
+import logging
 import os
+import re
 import yaml
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
 
 class AISkill:
     """Represents an AI skill with instructions and capabilities"""
@@ -13,7 +33,12 @@ class AISkill:
         instructions: str, 
         use_cases: List[str],
         constraints: List[str],
-        version: str = "1.0"
+        version: str = "1.0",
+        category: Optional[str] = None,
+        tools: Optional[List[str]] = None,
+        keywords: Optional[List[str]] = None,
+        skill_id: Optional[str] = None,
+        source: str = "builtin",
     ):
         self.name = name
         self.description = description
@@ -21,6 +46,11 @@ class AISkill:
         self.use_cases = use_cases
         self.constraints = constraints
         self.version = version
+        self.category = category
+        self.tools = list(tools or [])
+        self.keywords = list(keywords or [])
+        self.skill_id = skill_id
+        self.source = source
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert the skill to a dictionary"""
@@ -30,7 +60,12 @@ class AISkill:
             "instructions": self.instructions,
             "use_cases": self.use_cases,
             "constraints": self.constraints,
-            "version": self.version
+            "version": self.version,
+            "id": self.skill_id,
+            "category": self.category,
+            "tools": self.tools,
+            "keywords": self.keywords,
+            "source": self.source,
         }
 
 # Initial skills as defined in the requirements
@@ -249,8 +284,8 @@ EMAIL_ACCESSIBILITY = AISkill(
     ]
 )
 
-# Registry of all available skills
-SKILLS_REGISTRY = {
+# Built-in skills, keyed by skill id
+BUILTIN_SKILLS: Dict[str, AISkill] = {
     "email_design_fundamentals": EMAIL_DESIGN_FUNDAMENTALS,
     "responsive_email_design": RESPONSIVE_EMAIL_DESIGN,
     "event_invitation_design": EVENT_INVITATION_DESIGN,
@@ -261,6 +296,169 @@ SKILLS_REGISTRY = {
     "email_accessibility": EMAIL_ACCESSIBILITY
 }
 
+# Words that select each built-in skill. Built-in keywords match anywhere in
+# the request (plain substring match), exactly as the original selector did.
+BUILTIN_SKILL_KEYWORDS: Dict[str, List[str]] = {
+    "email_design_fundamentals": ["design", "layout", "visual", "aesthetic"],
+    "responsive_email_design": ["design", "layout", "visual", "aesthetic"],
+    "event_invitation_design": ["event", "hackathon", "conference", "workshop"],
+    "newsletter_design": ["newsletter"],
+    "sponsorship_outreach": ["sponsor", "partnership", "collaboration"],
+    "professional_email_writing": ["write", "copy", "text", "content"],
+    "brand_consistency": ["brand"],
+    "email_accessibility": ["accessibility", "accessible", "screen reader"],
+}
+
+for _skill_id, _skill in BUILTIN_SKILLS.items():
+    _skill.skill_id = _skill_id
+    _skill.keywords = list(BUILTIN_SKILL_KEYWORDS.get(_skill_id, []))
+
+# This skill is always part of the selection
+ALWAYS_INCLUDED_SKILL_ID = "email_design_fundamentals"
+
+# ---------------------------------------------------------------------------
+# YAML skills
+# ---------------------------------------------------------------------------
+
+# backend/app/ai/skills.py -> repository root is three levels above app/ai
+DEFAULT_SKILLS_DIR = Path(__file__).resolve().parents[3] / "ai_skills"
+SKILLS_DIR_ENV_VAR = "AI_SKILLS_DIR"
+
+REQUIRED_FIELDS = ("name", "description", "instructions")
+LIST_FIELDS = ("use_cases", "constraints", "tools", "keywords")
+SKILL_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+class SkillValidationError(ValueError):
+    """Raised when a YAML skill file does not match the skill schema"""
+
+
+def resolve_skills_dir() -> Path:
+    """Where to look for YAML skills: AI_SKILLS_DIR if set, else ai_skills/ in the repo"""
+    configured = os.environ.get(SKILLS_DIR_ENV_VAR)
+    if not configured:
+        try:
+            from app.core.config import settings
+            configured = getattr(settings, SKILLS_DIR_ENV_VAR, None)
+        except Exception:  # pragma: no cover - settings are optional here
+            configured = None
+    return Path(configured).expanduser() if configured else DEFAULT_SKILLS_DIR
+
+
+def _as_string_list(value: Any, field: str) -> List[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise SkillValidationError(f"'{field}' must be a list of strings")
+    return [v.strip() for v in value if v.strip()]
+
+
+def skill_from_yaml_data(
+    data: Any,
+    source: str = "yaml",
+    default_category: Optional[str] = None,
+) -> AISkill:
+    """Validate one parsed YAML document and turn it into an AISkill"""
+    if not isinstance(data, dict):
+        raise SkillValidationError("a skill file must be a single YAML mapping")
+
+    missing = [f for f in REQUIRED_FIELDS if not isinstance(data.get(f), str) or not data[f].strip()]
+    if missing:
+        raise SkillValidationError(f"missing or empty required field(s): {', '.join(missing)}")
+
+    skill_id = data["name"].strip()
+    if not SKILL_ID_PATTERN.match(skill_id):
+        raise SkillValidationError(
+            f"'name' must be lowercase letters, digits and underscores, got {skill_id!r}"
+        )
+
+    lists = {field: _as_string_list(data.get(field), field) for field in LIST_FIELDS}
+
+    display_name = data.get("display_name")
+    if display_name is not None and not isinstance(display_name, str):
+        raise SkillValidationError("'display_name' must be a string")
+    category = data.get("category", default_category)
+    if category is not None and not isinstance(category, str):
+        raise SkillValidationError("'category' must be a string")
+
+    return AISkill(
+        name=(display_name or skill_id.replace("_", " ").title()).strip(),
+        description=data["description"].strip(),
+        instructions=data["instructions"].strip(),
+        use_cases=lists["use_cases"],
+        constraints=lists["constraints"],
+        version=str(data.get("version", "1.0")),
+        category=category,
+        tools=lists["tools"],
+        keywords=[k.lower() for k in lists["keywords"]],
+        skill_id=skill_id,
+        source=source,
+    )
+
+
+def load_yaml_skills(skills_dir: Optional[Path] = None) -> Dict[str, AISkill]:
+    """
+    Load every ``*.yaml`` / ``*.yml`` skill under ``skills_dir`` (recursively).
+
+    Files that fail to read, parse or validate are logged and skipped. When two
+    files declare the same ``name``, the first one in path order wins.
+    """
+    explicit = skills_dir is not None or bool(os.environ.get(SKILLS_DIR_ENV_VAR))
+    root = Path(skills_dir) if skills_dir is not None else resolve_skills_dir()
+    if not root.is_dir():
+        log = logger.warning if explicit else logger.info
+        log("AI skills directory %s not found; using built-in skills only", root)
+        return {}
+
+    skills: Dict[str, AISkill] = {}
+    paths = sorted(set(root.rglob("*.yaml")) | set(root.rglob("*.yml")))
+    for path in paths:
+        try:
+            relative = path.relative_to(root)
+            default_category = relative.parts[0] if len(relative.parts) > 1 else None
+            with path.open("r", encoding="utf-8") as fh:
+                data = yaml.safe_load(fh)
+            skill = skill_from_yaml_data(
+                data, source=f"yaml:{relative.as_posix()}", default_category=default_category
+            )
+        except Exception as exc:  # never let one bad file break startup
+            logger.warning("Skipping AI skill file %s: %s", path, exc)
+            continue
+
+        if skill.skill_id in skills:
+            logger.warning(
+                "Skipping AI skill file %s: skill %r is already defined in %s",
+                path, skill.skill_id, skills[skill.skill_id].source,
+            )
+            continue
+        skills[skill.skill_id] = skill
+    return skills
+
+
+def build_skills_registry(skills_dir: Optional[Path] = None) -> Dict[str, AISkill]:
+    """Built-in skills merged with YAML skills (YAML overrides a built-in with the same id)"""
+    registry: Dict[str, AISkill] = dict(BUILTIN_SKILLS)
+    for skill_id, skill in load_yaml_skills(skills_dir).items():
+        if skill_id in registry:
+            logger.info("YAML skill %r (%s) overrides the built-in skill", skill_id, skill.source)
+            if not skill.keywords:
+                skill.keywords = list(registry[skill_id].keywords)
+        registry[skill_id] = skill
+    return registry
+
+
+# Registry of all available skills
+SKILLS_REGISTRY: Dict[str, AISkill] = build_skills_registry()
+
+
+def reload_skills(skills_dir: Optional[Path] = None) -> Dict[str, AISkill]:
+    """Re-read the YAML skills (e.g. after editing them) and return the registry"""
+    fresh = build_skills_registry(skills_dir)
+    SKILLS_REGISTRY.clear()
+    SKILLS_REGISTRY.update(fresh)
+    return SKILLS_REGISTRY
+
+
 def get_skill(skill_id: str) -> Optional[AISkill]:
     """Get a skill by its ID"""
     return SKILLS_REGISTRY.get(skill_id)
@@ -269,42 +467,39 @@ def get_all_skills() -> Dict[str, AISkill]:
     """Get all available skills"""
     return SKILLS_REGISTRY
 
-def select_relevant_skills(user_request: str, project_context: Dict[str, Any]) -> List[AISkill]:
+
+def _skill_matches(skill: AISkill, request_lower: str) -> bool:
+    if skill.source == "builtin":
+        return any(keyword in request_lower for keyword in skill.keywords)
+    # YAML keywords must start at a word boundary so "subject" matches
+    # "subject lines" but "brand" does not match "firebrand".
+    return any(
+        re.search(r"(?<![a-z0-9])" + re.escape(keyword), request_lower)
+        for keyword in skill.keywords
+    )
+
+
+def select_relevant_skills(
+    user_request: str,
+    project_context: Dict[str, Any],
+    registry: Optional[Dict[str, AISkill]] = None,
+) -> List[AISkill]:
     """
     Select relevant skills based on user request and project context.
     
-    This is a simplified implementation. In a real system, this would use
-    more sophisticated matching algorithms.
+    Each skill (built-in or YAML) is selected when one of its keywords appears
+    in the request. The design fundamentals skill is always included.
     """
-    relevant_skills = []
-    
-    # Simple keyword-based matching for demonstration
-    request_lower = user_request.lower()
-    
-    if any(keyword in request_lower for keyword in ["design", "layout", "visual", "aesthetic"]):
-        relevant_skills.append(EMAIL_DESIGN_FUNDAMENTALS)
-        relevant_skills.append(RESPONSIVE_EMAIL_DESIGN)
-    
-    if any(keyword in request_lower for keyword in ["event", "hackathon", "conference", "workshop"]):
-        relevant_skills.append(EVENT_INVITATION_DESIGN)
-    
-    if "newsletter" in request_lower:
-        relevant_skills.append(NEWSLETTER_DESIGN)
-    
-    if any(keyword in request_lower for keyword in ["sponsor", "partnership", "collaboration"]):
-        relevant_skills.append(SPONSORSHIP_OUTREACH)
-    
-    if any(keyword in request_lower for keyword in ["write", "copy", "text", "content"]):
-        relevant_skills.append(PROFESSIONAL_EMAIL_WRITING)
-    
-    if "brand" in request_lower:
-        relevant_skills.append(BRAND_CONSISTENCY)
-    
-    if any(keyword in request_lower for keyword in ["accessibility", "accessible", "screen reader"]):
-        relevant_skills.append(EMAIL_ACCESSIBILITY)
-    
+    skills = SKILLS_REGISTRY if registry is None else registry
+    request_lower = (user_request or "").lower()
+
+    relevant_skills = [
+        skill for skill in skills.values() if skill.keywords and _skill_matches(skill, request_lower)
+    ]
+
     # Always include fundamentals
-    if EMAIL_DESIGN_FUNDAMENTALS not in relevant_skills:
-        relevant_skills.append(EMAIL_DESIGN_FUNDAMENTALS)
+    fundamentals = skills.get(ALWAYS_INCLUDED_SKILL_ID)
+    if fundamentals is not None and fundamentals not in relevant_skills:
+        relevant_skills.append(fundamentals)
     
     return relevant_skills
