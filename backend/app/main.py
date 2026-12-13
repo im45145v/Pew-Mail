@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.email.router import router as email_router
 from app.api.ai.router import router as ai_router
 from app.api.email.google_router import router as google_router
+from app.api.email.staging_router import router as staging_router
+from app.api.contacts.router import router as contacts_router
 
 app = FastAPI(
     title="Pew Mail API",
@@ -23,6 +25,8 @@ app.add_middleware(
 app.include_router(email_router)
 app.include_router(ai_router)
 app.include_router(google_router)
+app.include_router(staging_router)
+app.include_router(contacts_router)
 
 @app.get("/")
 async def root():
