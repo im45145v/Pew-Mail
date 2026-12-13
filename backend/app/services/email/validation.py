@@ -1,5 +1,6 @@
 from typing import Dict, List, Tuple, Optional, Any
 from bs4 import BeautifulSoup
+from bs4.element import CData, Comment, Declaration, Doctype, ProcessingInstruction
 import requests
 from urllib.parse import urlparse
 import re
@@ -40,10 +41,68 @@ class ValidationResult:
 class ValidationEngine:
     """Main validation engine for email content"""
     
-    def __init__(self):
+    # Gmail clips messages whose HTML is larger than about 102 KB and hides the
+    # rest (often the unsubscribe link and footer) behind "View entire message".
+    GMAIL_CLIP_LIMIT_BYTES = 102 * 1024
+    GMAIL_CLIP_NEAR_LIMIT_BYTES = 90 * 1024
+
+    # Below this much visible text, an email with images reads as "image only"
+    # to spam filters and shows almost nothing when images are blocked.
+    MIN_TEXT_CHARS_WITH_IMAGES = 500
+    MAX_IMAGE_BLOCK_RATIO = 0.6
+
+    URL_SHORTENER_DOMAINS = frozenset({
+        'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly',
+    })
+
+    UNSUBSCRIBE_TEXT_RE = re.compile(r'unsubscribe|opt[\s-]?out', re.IGNORECASE)
+    # Merge tags that email platforms replace with a per-recipient unsubscribe link
+    UNSUBSCRIBE_MERGE_TAG_RE = re.compile(
+        r'\{\{\s*[\w.]*unsub[\w.]*\s*\}\}'      # {{unsubscribe_url}}, {{ unsubscribe }}
+        r'|\*\|\s*UNSUB\w*\s*\|\*'               # *|UNSUB|* (Mailchimp)
+        r'|\[\s*unsubscribe\w*\s*\]'              # [unsubscribe]
+        r'|<%\s*[\w]*unsubscribe[\w]*\s*%>'       # <%asm_group_unsubscribe_raw_url%> (SendGrid)
+        r'|%unsubscribe\w*%',                     # %unsubscribe_url%
+        re.IGNORECASE,
+    )
+
+    # Heuristic patterns for a physical mailing address (CAN-SPAM and similar laws
+    # require one in commercial email). They aim to catch common formats, not all.
+    ADDRESS_PATTERNS = [
+        # Street number followed by a street-type word: "123 Main Street", "42 MG Road"
+        re.compile(
+            r'\b\d{1,6}[A-Za-z]?,?\s+(?:[\w.\'-]+\s+){0,5}?'
+            r'(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|'
+            r'court|ct|place|pl|square|sq|suite|ste|floor|parkway|pkwy|highway|hwy|'
+            r'terrace|circle|cir|plaza|marg|nagar|strasse|straße)\b',
+            re.IGNORECASE,
+        ),
+        # PO Box 123
+        re.compile(r'\bP\.?\s?O\.?\s*Box\s+\d+', re.IGNORECASE),
+        # US state + ZIP: "CA 94103", "NY 10001-1234"
+        re.compile(r'\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b'),
+        # UK postcode: "SW1A 1AA", "EC1V 9HX"
+        re.compile(r'\b[A-Z]{1,2}\d[A-Z\d]?\s+\d[A-Z]{2}\b'),
+        # Canadian postal code: "K1A 0B1"
+        re.compile(r'\b[A-Z]\d[A-Z]\s?\d[A-Z]\d\b'),
+        # Indian PIN code after a label, city or state: "PIN 560001", "Bengaluru - 560 001",
+        # "Telangana 500081"
+        re.compile(r'(?:\bpin(?:\s*code)?\s*[:\-]?\s*|\b[A-Za-z]{3,}[ \t]*[-,]?[ \t]*)\d{3}[ ]?\d{3}\b', re.IGNORECASE),
+        # Five-digit postcode before a city name: "10115 Berlin", "75008 Paris"
+        re.compile(r'\b\d{5}\s+[A-Z][a-zà-ÿ]{2,}'),
+    ]
+
+    def __init__(self, check_reachability: bool = True, request_timeout: float = 10):
+        """
+        Args:
+            check_reachability: When True (the default), links and images are
+                checked with HTTP HEAD requests. Pass False to skip all network
+                access, for example in tests or offline previews.
+            request_timeout: Seconds to wait for each HEAD request.
+        """
+        self.check_reachability = check_reachability
+        self.request_timeout = request_timeout
         self.session = requests.Session()
-        # Set a timeout for all requests
-        self.session.timeout = 10
         # Limit redirects to prevent infinite loops
         self.session.max_redirects = 5
     
@@ -80,6 +139,7 @@ class ValidationEngine:
         results.extend(self._validate_content(staging_snapshot, soup))
         results.extend(self._validate_accessibility(soup))
         results.extend(self._validate_responsive_design(staging_snapshot, soup))
+        results.extend(self._validate_deliverability(staging_snapshot, soup))
         
         # Calculate overall score
         score = self._calculate_score(results)
@@ -203,12 +263,12 @@ class ValidationEngine:
                 ))
             
             # Check for unreachable destinations (only for safe URLs)
-            if href not in checked_urls and self._is_safe_url(href):
+            if self.check_reachability and href not in checked_urls and self._is_safe_url(href):
                 checked_urls.add(href)
                 try:
                     # Only check URLs that are likely to be public
                     if self._should_check_url_reachability(href):
-                        response = self.session.head(href, allow_redirects=True)
+                        response = self.session.head(href, allow_redirects=True, timeout=self.request_timeout)
                         if response.status_code >= 400:
                             results.append(ValidationResult(
                                 check_id="unreachable_link",
@@ -307,12 +367,12 @@ class ValidationEngine:
                 continue
             
             # Check for inaccessible images (only for safe URLs)
-            if src not in checked_images and self._is_safe_url(src) and not src.startswith('cid:'):
+            if self.check_reachability and src not in checked_images and self._is_safe_url(src) and not src.startswith('cid:'):
                 checked_images.add(src)
                 try:
                     # Only check URLs that are likely to be public
                     if self._should_check_url_reachability(src):
-                        response = self.session.head(src, allow_redirects=True)
+                        response = self.session.head(src, allow_redirects=True, timeout=self.request_timeout)
                         if response.status_code >= 400:
                             results.append(ValidationResult(
                                 check_id="unreachable_image",
@@ -561,6 +621,177 @@ class ValidationEngine:
         
         return results
     
+    def _validate_deliverability(self, staging_snapshot: StagingSnapshot, soup: BeautifulSoup) -> List[ValidationResult]:
+        """Checks that affect whether the email lands in the inbox and complies with anti-spam law"""
+        html = getattr(staging_snapshot, 'html_snapshot', None)
+        if not isinstance(html, str):
+            html = str(soup)
+
+        results = []
+        results.extend(self._validate_unsubscribe_link(soup, html))
+        results.extend(self._validate_gmail_clipping(html))
+        results.extend(self._validate_physical_address(soup))
+        results.extend(self._validate_image_text_ratio(soup))
+        results.extend(self._validate_url_shorteners(soup))
+        return results
+
+    def _validate_unsubscribe_link(self, soup: BeautifulSoup, html: str) -> List[ValidationResult]:
+        """Require an unsubscribe link or an unsubscribe merge tag"""
+        for link in soup.find_all('a'):
+            href = link.get('href') or ''
+            if 'unsubscribe' in href.lower() or self.UNSUBSCRIBE_TEXT_RE.search(link.get_text(' ', strip=True)):
+                return []
+
+        if self.UNSUBSCRIBE_MERGE_TAG_RE.search(html):
+            return []
+
+        return [ValidationResult(
+            check_id="missing_unsubscribe_link",
+            category=ValidationCategory.CONTENT,
+            severity=ValidationSeverity.ERROR,
+            status=ValidationResultStatus.FAIL,
+            description="No unsubscribe link found",
+            suggested_resolution=(
+                "Add a visible unsubscribe link (or your platform's unsubscribe merge tag, "
+                "such as {{unsubscribe_url}} or *|UNSUB|*) to the footer. Anti-spam laws "
+                "and Gmail/Yahoo bulk sender rules require one."
+            )
+        )]
+
+    def _validate_gmail_clipping(self, html: str) -> List[ValidationResult]:
+        """Warn when the HTML is big enough for Gmail to clip it"""
+        size_bytes = len(html.encode('utf-8'))
+        size_kb = size_bytes / 1024
+
+        if size_bytes > self.GMAIL_CLIP_LIMIT_BYTES:
+            return [ValidationResult(
+                check_id="gmail_clipping",
+                category=ValidationCategory.HTML,
+                severity=ValidationSeverity.WARNING,
+                status=ValidationResultStatus.FAIL,
+                description=f"Email HTML is {size_kb:.1f} KB; Gmail clips messages over 102 KB",
+                suggested_resolution=(
+                    "Reduce the HTML size: remove unused CSS, comments and repeated inline styles, "
+                    "or shorten the content. Clipped emails hide the footer and unsubscribe link."
+                ),
+                raw_data=str(size_bytes)
+            )]
+
+        if size_bytes > self.GMAIL_CLIP_NEAR_LIMIT_BYTES:
+            return [ValidationResult(
+                check_id="gmail_clipping_near_limit",
+                category=ValidationCategory.HTML,
+                severity=ValidationSeverity.INFORMATION,
+                status=ValidationResultStatus.FAIL,
+                description=f"Email HTML is {size_kb:.1f} KB, close to Gmail's 102 KB clipping limit",
+                suggested_resolution="Keep an eye on size; small additions may push the email over the limit",
+                raw_data=str(size_bytes)
+            )]
+
+        return []
+
+    def _validate_physical_address(self, soup: BeautifulSoup) -> List[ValidationResult]:
+        """Heuristic check for a postal address, usually in the footer"""
+        text = self._visible_text(soup)
+        for pattern in self.ADDRESS_PATTERNS:
+            if pattern.search(text):
+                return []
+
+        return [ValidationResult(
+            check_id="missing_physical_address",
+            category=ValidationCategory.CONTENT,
+            severity=ValidationSeverity.WARNING,
+            status=ValidationResultStatus.FAIL,
+            description="No physical mailing address detected (heuristic check, may miss unusual formats)",
+            suggested_resolution=(
+                "Add your organization's postal address to the footer. CAN-SPAM and similar "
+                "laws require a valid physical address in commercial email."
+            )
+        )]
+
+    def _validate_image_text_ratio(self, soup: BeautifulSoup) -> List[ValidationResult]:
+        """Warn when the email is mostly images with little text"""
+        images = [img for img in soup.find_all('img') if not self._is_tracking_pixel(img)]
+        if not images:
+            return []
+
+        text_length = len(self._visible_text(soup))
+        text_blocks = [
+            el for el in soup.find_all(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote'])
+            if el.get_text(strip=True)
+        ]
+        image_ratio = len(images) / (len(images) + len(text_blocks))
+
+        if text_length < self.MIN_TEXT_CHARS_WITH_IMAGES or image_ratio > self.MAX_IMAGE_BLOCK_RATIO:
+            return [ValidationResult(
+                check_id="low_text_to_image_ratio",
+                category=ValidationCategory.IMAGE,
+                severity=ValidationSeverity.WARNING,
+                status=ValidationResultStatus.FAIL,
+                description=(
+                    f"Email is image-heavy: {len(images)} image(s), {len(text_blocks)} text block(s), "
+                    f"{text_length} characters of text"
+                ),
+                suggested_resolution=(
+                    "Add more live text. Image-heavy emails are more likely to be filtered as spam "
+                    "and show little when images are blocked."
+                ),
+                raw_data=f"images={len(images)} text_blocks={len(text_blocks)} text_chars={text_length}"
+            )]
+
+        return []
+
+    def _validate_url_shorteners(self, soup: BeautifulSoup) -> List[ValidationResult]:
+        """Warn about links that go through public URL shorteners"""
+        results = []
+        seen = set()
+
+        for link in soup.find_all('a', href=True):
+            href = link['href'].strip()
+            try:
+                hostname = (urlparse(href).hostname or '').lower()
+            except ValueError:
+                continue
+            if hostname.startswith('www.'):
+                hostname = hostname[4:]
+            if hostname in self.URL_SHORTENER_DOMAINS and href not in seen:
+                seen.add(href)
+                results.append(ValidationResult(
+                    check_id="url_shortener_link",
+                    category=ValidationCategory.LINK,
+                    severity=ValidationSeverity.WARNING,
+                    status=ValidationResultStatus.FAIL,
+                    description=f"Link uses a public URL shortener ({hostname}): {href}",
+                    affected_section_id=link.get('id'),
+                    suggested_resolution=(
+                        "Use the full destination URL. Spam filters distrust public shorteners "
+                        "because they hide where a link goes."
+                    )
+                ))
+
+        return results
+
+    def _visible_text(self, soup: BeautifulSoup) -> str:
+        """Text a reader would see, with whitespace collapsed"""
+        root = soup.body or soup
+        parts = []
+        for string in root.find_all(string=True):
+            if string.find_parent(['style', 'script', 'head', 'title', 'noscript']):
+                continue
+            if isinstance(string, (Comment, Doctype, Declaration, ProcessingInstruction, CData)):
+                continue
+            parts.append(string)
+        return re.sub(r'\s+', ' ', ' '.join(parts)).strip()
+
+    def _is_tracking_pixel(self, img) -> bool:
+        """1x1 (or smaller) images are tracking pixels, not content"""
+        def _size(value) -> Optional[int]:
+            match = re.match(r'\s*(\d+)', str(value or ''))
+            return int(match.group(1)) if match else None
+
+        width, height = _size(img.get('width')), _size(img.get('height'))
+        return width is not None and height is not None and width <= 1 and height <= 1
+
     def _is_valid_url(self, url: str) -> bool:
         """Check if a URL is valid"""
         try:
