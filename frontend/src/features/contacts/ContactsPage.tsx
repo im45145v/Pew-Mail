@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Contact, SearchContactsRequest } from './types';
+import type { Contact, SearchContactsRequest } from './types';
 import { ContactService } from './services';
 
 interface ContactsPageProps {
   organizationId: string;
+  onOpenContact?: (contactId: string) => void;
 }
 
-const ContactsPage: React.FC<ContactsPageProps> = ({ organizationId }) => {
+const ContactsPage: React.FC<ContactsPageProps> = ({ organizationId, onOpenContact }) => {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -107,7 +108,12 @@ const ContactsPage: React.FC<ContactsPageProps> = ({ organizationId }) => {
                     ))}
                   </td>
                   <td>
-                    <button className="btn btn-secondary">Edit</button>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={() => onOpenContact?.(contact.id)}
+                    >
+                      Edit
+                    </button>
                     <button 
                       className="btn btn-warning"
                       onClick={() => handleArchiveContact(contact.id)}

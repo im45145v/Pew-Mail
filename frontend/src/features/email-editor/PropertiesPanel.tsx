@@ -1,5 +1,5 @@
 import React from 'react';
-import { EmailSection } from './types';
+import type { EmailSection } from './types';
 
 interface PropertiesPanelProps {
   section: EmailSection;

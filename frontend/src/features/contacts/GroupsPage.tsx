@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ContactGroup, Contact } from './types';
+import type { ContactGroup, Contact } from './types';
 import { ContactService } from './services';
 
 interface GroupsPageProps {
@@ -102,19 +102,6 @@ const GroupsPage: React.FC<GroupsPageProps> = ({ organizationId }) => {
     }
   };
 
-  const handleAddToGroup = async (contactId: string) => {
-    if (!selectedGroup) return;
-
-    try {
-      const service = new ContactService();
-      await service.addContactToGroup(selectedGroup.id, contactId);
-      loadGroupMembers(selectedGroup.id); // Refresh members list
-    } catch (err) {
-      setError('Failed to add contact to group');
-      console.error('Error adding contact to group:', err);
-    }
-  };
-
   const handleRemoveFromGroup = async (contactId: string) => {
     if (!selectedGroup) return;
 
@@ -212,7 +199,9 @@ const GroupsPage: React.FC<GroupsPageProps> = ({ organizationId }) => {
                   <div className="group-info">
                     <h3>{group.name}</h3>
                     <p>{group.description || 'No description'}</p>
-                    <span className="member-count">{group.member_count} members</span>
+                    {group.member_count !== undefined && (
+                      <span className="member-count">{group.member_count} members</span>
+                    )}
                   </div>
                   <div className="group-actions">
                     <button 

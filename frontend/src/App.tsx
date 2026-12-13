@@ -1,114 +1,86 @@
-import React, { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { useState } from 'react';
 import EmailEditor from './features/email-editor/EmailEditor';
 import TestingLab from './features/testing-lab/TestingLab';
+import ContactsPage from './features/contacts/ContactsPage';
+import ContactDetailPage from './features/contacts/ContactDetailPage';
+import GroupsPage from './features/contacts/GroupsPage';
+import ImportPage from './features/contacts/ImportPage';
+import type { EmailDocument } from './features/email-editor/types';
 import './features/email-editor/EmailEditor.css';
 import './App.css';
 
+type Screen = 'editor' | 'testing-lab' | 'contacts' | 'groups' | 'import';
+
+const SCREENS: { id: Screen; label: string }[] = [
+  { id: 'editor', label: 'Email Editor' },
+  { id: 'testing-lab', label: 'Testing Lab' },
+  { id: 'contacts', label: 'Contacts' },
+  { id: 'groups', label: 'Groups' },
+  { id: 'import', label: 'Import' },
+];
+
+// In a real app, this would come from the signed-in user's context.
+const ORGANIZATION_ID = 'org-placeholder';
+
 function App() {
-  const handleSave = (emailDocument: any) => {
+  const [screen, setScreen] = useState<Screen>('editor');
+  const [openContactId, setOpenContactId] = useState<string | null>(null);
+
+  const handleSave = (emailDocument: EmailDocument) => {
     console.log('Saving email:', emailDocument);
     // In a real implementation, this would call the backend API
   };
 
+  const goTo = (next: Screen) => {
+    setScreen(next);
+    setOpenContactId(null);
+  };
+
+  const renderScreen = () => {
+    switch (screen) {
+      case 'editor':
+        return <EmailEditor projectId="test-project-id" onSave={handleSave} />;
+      case 'testing-lab':
+        return <TestingLab />;
+      case 'contacts':
+        return openContactId ? (
+          <ContactDetailPage
+            contactId={openContactId}
+            onBack={() => setOpenContactId(null)}
+            onContactUpdated={() => {}}
+          />
+        ) : (
+          <ContactsPage organizationId={ORGANIZATION_ID} onOpenContact={setOpenContactId} />
+        );
+      case 'groups':
+        return <GroupsPage organizationId={ORGANIZATION_ID} />;
+      case 'import':
+        return <ImportPage organizationId={ORGANIZATION_ID} onViewContacts={() => goTo('contacts')} />;
+    }
+  };
+
   return (
-    <Router>
-      <div className="App">
-        <nav className="main-navigation">
-          <ul>
-            <li>
-              <Link to="/">Email Editor</Link>
+    <div className="App">
+      <nav className="main-navigation">
+        <ul>
+          {SCREENS.map(({ id, label }) => (
+            <li key={id}>
+              <button
+                type="button"
+                className={screen === id ? 'active' : ''}
+                aria-current={screen === id ? 'page' : undefined}
+                onClick={() => goTo(id)}
+              >
+                {label}
+              </button>
             </li>
-            <li>
-              <Link to="/testing-lab">Testing Lab</Link>
-            </li>
-          </ul>
-        </nav>
-        
-        <Routes>
-          <Route path="/" element={
-            <EmailEditor 
-              projectId="test-project-id" 
-              onSave={handleSave} 
-            />
-          } />
-          <Route path="/testing-lab" element={<TestingLab />} />
-        </Routes>
-      </div>
-    </Router>
+          ))}
+        </ul>
+      </nav>
+
+      {renderScreen()}
+    </div>
   );
 }
 
 export default App;
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
-}
-
-export default App
