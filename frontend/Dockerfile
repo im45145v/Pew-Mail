@@ -26,7 +26,9 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Run as the image's unprivileged nginx user; it listens on 8080 (ports
 # below 1024 need root) and keeps its pid file in /tmp (see nginx.conf).
+# (nginx -t runs as root and leaves a root-owned pid file behind; remove it)
 RUN nginx -t \
+    && rm -f /tmp/nginx.pid \
     && chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx
 
 USER nginx
