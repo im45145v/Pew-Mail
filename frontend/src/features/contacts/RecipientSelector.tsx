@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Contact, ContactGroup, RecipientSelectionRequest, RecipientSummaryResponse } from './types';
+import type { Contact, ContactGroup, RecipientSelectionRequest, RecipientSummaryResponse } from './types';
 import { ContactService } from './services';
 
 interface RecipientSelectorProps {
@@ -83,8 +83,9 @@ const RecipientSelector: React.FC<RecipientSelectorProps> = ({
     try {
       const service = new ContactService();
       const request: RecipientSelectionRequest = {
-        contact_ids: selectedRecipients,
-        group_ids: selectedGroups
+        recipient_ids: selectedRecipients,
+        group_ids: selectedGroups,
+        manual_emails: []
       };
       
       const summaryData = await service.getRecipientSummary(organizationId, request);
@@ -129,7 +130,7 @@ const RecipientSelector: React.FC<RecipientSelectorProps> = ({
           {summary ? (
             <span>
               {summary.total_recipients} recipient{summary.total_recipients !== 1 ? 's' : ''} •{' '}
-              {summary.unique_domains} domain{summary.unique_domains !== 1 ? 's' : ''}
+              {summary.duplicate_count} duplicate{summary.duplicate_count !== 1 ? 's' : ''}
             </span>
           ) : (
             <span>No recipients selected</span>
@@ -235,9 +236,11 @@ const RecipientSelector: React.FC<RecipientSelectorProps> = ({
                         <div className="group-name">
                           {group.name}
                         </div>
-                        <div className="group-count">
-                          {group.member_count} members
-                        </div>
+                        {group.member_count !== undefined && (
+                          <div className="group-count">
+                            {group.member_count} members
+                          </div>
+                        )}
                       </div>
                     </li>
                   ))}
@@ -263,7 +266,8 @@ const RecipientSelector: React.FC<RecipientSelectorProps> = ({
                 return group ? (
                   <div key={groupId} className="selected-tag group-tag">
                     <span className="tag-label">
-                      {group.name} ({group.member_count})
+                      {group.name}
+                      {group.member_count !== undefined && ` (${group.member_count})`}
                     </span>
                     <button 
                       className="remove-btn"
@@ -309,24 +313,20 @@ const RecipientSelector: React.FC<RecipientSelectorProps> = ({
               <span className="value">{summary.total_recipients}</span>
             </div>
             <div className="summary-item">
-              <span className="label">Unique Domains:</span>
-              <span className="value">{summary.unique_domains}</span>
-            </div>
-            <div className="summary-item">
-              <span className="label">Suppressed Emails:</span>
-              <span className="value">{summary.suppressed_count}</span>
+              <span className="label">Duplicates:</span>
+              <span className="value">{summary.duplicate_count}</span>
             </div>
             <div className="summary-item">
               <span className="label">Invalid Emails:</span>
-              <span className="value">{summary.invalid_count}</span>
+              <span className="value">{summary.invalid_recipients?.length ?? 0}</span>
             </div>
           </div>
           
-          {summary.warnings.length > 0 && (
+          {summary.invalid_recipients?.length > 0 && (
             <div className="warnings">
-              {summary.warnings.map((warning, index) => (
-                <div key={index} className="warning-item">
-                  {warning}
+              {summary.invalid_recipients.map((recipient) => (
+                <div key={recipient} className="warning-item">
+                  Invalid recipient: {recipient}
                 </div>
               ))}
             </div>
