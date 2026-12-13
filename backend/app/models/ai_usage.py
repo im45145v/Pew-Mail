@@ -2,7 +2,8 @@
 AI Usage model for tracking PewPew interactions.
 """
 from sqlalchemy import Column, String, Integer, ForeignKey, DateTime
-from sqlalchemy import JSON, Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from sqlalchemy import JSON
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 

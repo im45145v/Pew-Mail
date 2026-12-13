@@ -2,7 +2,7 @@
 Delivery models for email sending and tracking.
 """
 from sqlalchemy import Column, String, ForeignKey, DateTime, JSON
-from sqlalchemy import Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 

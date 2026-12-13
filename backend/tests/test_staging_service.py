@@ -11,6 +11,7 @@ from app.models.project import Project
 from app.services.email.staging import StagingService
 from app.services.email.validation import ValidationEngine
 import uuid
+from datetime import timedelta
 
 # Test database setup
 @pytest.fixture(scope="function")
@@ -41,7 +42,9 @@ def sample_data(test_db):
     user = User(
         id=uuid.uuid4(),
         email="test@example.com",
-        name="Test User"
+        hashed_password="not-a-real-hash",
+        first_name="Test",
+        last_name="User"
     )
     test_db.add(user)
     
@@ -68,7 +71,8 @@ def sample_data(test_db):
         id=uuid.uuid4(),
         email_id=email.id,
         version_number=1,
-        document_snapshot={}
+        document_snapshot={},
+        author_id=user.id
     )
     test_db.add(email_version)
     
@@ -99,7 +103,9 @@ def test_create_staging_snapshot(staging_service, sample_data):
         assert staging_snapshot.email_id == email.id
         assert staging_snapshot.email_version_id == email_version.id
         assert staging_snapshot.author_id == user.id
-        assert staging_snapshot.staging_status == StagingSnapshotStatus.VALIDATION_PENDING
+        # Validation runs as part of staging; the mocked engine reports no errors.
+        assert staging_snapshot.staging_status == StagingSnapshotStatus.VALIDATION_COMPLETED
+        assert staging_snapshot.has_passed_validation is True
 
 def test_get_staging_snapshot(staging_service, sample_data):
     """Test getting a staging snapshot"""
@@ -144,6 +150,9 @@ def test_get_staging_history(staging_service, sample_data):
             str(email_version.id),
             str(user.id)
         )
+        # SQLite's now() has one-second resolution; make the order unambiguous.
+        snapshot1.created_at = snapshot2.created_at - timedelta(minutes=1)
+        staging_service.db.commit()
         
         # Get history
         history = staging_service.get_staging_history(str(email.id))
@@ -169,14 +178,14 @@ def test_update_staging_status_valid_transition(staging_service, sample_data):
             str(user.id)
         )
         
-        # Update status (valid transition)
+        # Update status (valid transition: validated snapshots move to staging)
         updated_snapshot = staging_service.update_staging_status(
             str(staging_snapshot.id),
-            StagingSnapshotStatus.VALIDATION_IN_PROGRESS,
+            StagingSnapshotStatus.STAGING,
             str(user.id)
         )
         
-        assert updated_snapshot.staging_status == StagingSnapshotStatus.VALIDATION_IN_PROGRESS
+        assert updated_snapshot.staging_status == StagingSnapshotStatus.STAGING
 
 def test_update_staging_status_invalid_transition(staging_service, sample_data):
     """Test updating staging status with invalid transition"""

@@ -1,6 +1,6 @@
 import enum
 from sqlalchemy import Column, String, Text, ForeignKey, DateTime
-from sqlalchemy import Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from app.models.base import UUID  # portable UUID type, see base.py
 from app.models.base import BaseModel
 
 class NotificationStatus(str, enum.Enum):

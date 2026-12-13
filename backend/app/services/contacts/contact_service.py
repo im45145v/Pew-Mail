@@ -271,7 +271,8 @@ class ContactService:
                 or_(
                     func.lower(Contact.first_name).like(search_term),
                     func.lower(Contact.last_name).like(search_term),
-                    func.lower(Contact.email).like(search_term),
+                    # Emails are encrypted, so they can only be matched exactly.
+                    Contact.email == query,
                     func.lower(Contact.organization).like(search_term)
                 )
             )

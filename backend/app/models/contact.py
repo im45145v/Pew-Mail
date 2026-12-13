@@ -1,13 +1,14 @@
 from sqlalchemy import Column, String, Text, ForeignKey, Boolean, DateTime, JSON, UniqueConstraint, Index, Integer
-from sqlalchemy import Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from app.models.base import UUID  # portable UUID type, see base.py
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from app.models.base import BaseModel
 from datetime import datetime
-from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.ext.hybrid import hybrid_property, Comparator
 from cryptography.fernet import Fernet
 from app.core.config import settings
 import base64
 import hashlib
+import hmac
 
 class TokenEncryption:
     """Handles encryption and decryption of PII fields"""
@@ -33,13 +34,40 @@ class TokenEncryption:
         decrypted_value = self.cipher_suite.decrypt(encrypted_value.encode())
         return decrypted_value.decode()
 
+def email_lookup_hash(value):
+    """Deterministic keyed hash of a normalized email address.
+
+    Encrypted emails can't be compared in SQL (Fernet output changes every
+    time), so lookups, duplicate checks and the per-organization unique
+    constraint use this hash instead.
+    """
+    if not value:
+        return None
+    normalized = str(value).strip().lower()
+    return hmac.new(settings.SECRET_KEY.encode(), normalized.encode(), hashlib.sha256).hexdigest()
+
+
+class _EmailHashComparator(Comparator):
+    """Lets queries say Contact.email == "a@b.com" and match on the hash."""
+
+    def __eq__(self, other):
+        return self.__clause_element__() == email_lookup_hash(other)
+
+    def __ne__(self, other):
+        return self.__clause_element__() != email_lookup_hash(other)
+
+    def in_(self, other):
+        return self.__clause_element__().in_([email_lookup_hash(o) for o in other])
+
+
 class Contact(BaseModel):
     __tablename__ = "contacts"
     
     # Basic contact information
     first_name = Column(String, nullable=False)
     last_name = Column(String, nullable=False)
-    _email = Column('email', String, nullable=False, index=True)
+    _email = Column('email', String, nullable=False)  # Fernet-encrypted
+    email_hash = Column(String(64), nullable=False, index=True)  # see email_lookup_hash
     organization = Column(String, nullable=True)
     job_title = Column(String, nullable=True)
     _phone_number = Column('phone_number', String, nullable=True)
@@ -72,7 +100,7 @@ class Contact(BaseModel):
     
     # Ensure unique email per organization
     __table_args__ = (
-        UniqueConstraint('email', 'organization_id', name='unique_email_per_organization'),
+        UniqueConstraint('email_hash', 'organization_id', name='unique_email_per_organization'),
         Index('ix_contacts_tags', 'tags', postgresql_using='gin'),
         Index('ix_contacts_search_vector', 'search_vector', postgresql_using='gin'),
     )
@@ -86,11 +114,17 @@ class Contact(BaseModel):
     
     @email.setter
     def email(self, value):
-        """Set encrypted email"""
+        """Set encrypted email and its lookup hash"""
         if not value:
             self._email = None
+            self.email_hash = None
             return
         self._email = TokenEncryption().encrypt(value)
+        self.email_hash = email_lookup_hash(value)
+
+    @email.comparator
+    def email(cls):
+        return _EmailHashComparator(cls.email_hash)
     
     @hybrid_property
     def phone_number(self):
@@ -106,6 +140,11 @@ class Contact(BaseModel):
             self._phone_number = None
             return
         self._phone_number = TokenEncryption().encrypt(value)
+
+    @phone_number.expression
+    def phone_number(cls):
+        # Stored encrypted; SQL can only test for presence (IS NULL / IS NOT NULL).
+        return cls._phone_number
     
     @property
     def full_name(self):
