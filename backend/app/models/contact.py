@@ -1,5 +1,6 @@
 from sqlalchemy import Column, String, Text, ForeignKey, Boolean, DateTime, JSON, UniqueConstraint, Index, Integer
-from sqlalchemy.dialects.postgresql import UUID, TSVECTOR
+from sqlalchemy import Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from app.models.base import BaseModel
 from datetime import datetime
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -52,7 +53,7 @@ class Contact(BaseModel):
     notes = Column(Text, nullable=True)
     
     # Full-text search vector
-    search_vector = Column(TSVECTOR, nullable=True)
+    search_vector = Column(TSVECTOR().with_variant(Text(), "sqlite"), nullable=True)
     
     # Status fields
     is_archived = Column(Boolean, default=False, nullable=False)

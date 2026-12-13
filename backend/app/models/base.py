@@ -1,5 +1,5 @@
 from sqlalchemy import Column, DateTime, func, JSON
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
 from sqlalchemy.ext.declarative import declarative_base
 import uuid
 

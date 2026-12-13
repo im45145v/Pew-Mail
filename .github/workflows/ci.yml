@@ -33,7 +33,7 @@ jobs:
         run: python scripts/check_imports.py
       - name: Tests
         if: ${{ !cancelled() }}
-        run: python -m pytest -q
+        run: python -m pytest -q --tb=short -rfE -p no:warnings
 
   frontend:
     name: Frontend (lint and build)

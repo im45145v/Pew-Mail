@@ -308,7 +308,7 @@ Respond ONLY with a JSON array of operations. Do not include additional text.
         
         # Call the AI provider
         response = await self.provider.generate_response(
-            prompt=prompt,
+            messages=[{"role": "user", "content": prompt}],
             max_tokens=2000,
             temperature=temperature,
             model=model

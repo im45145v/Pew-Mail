@@ -2,7 +2,7 @@
 Billing and subscription models.
 """
 from sqlalchemy import Column, String, ForeignKey, DateTime, Boolean, Float
-from sqlalchemy.dialects.postgresql import UUID, JSON
+from sqlalchemy import JSON, Uuid as UUID  # portable: native UUID on PostgreSQL, CHAR(32) elsewhere
 from app.models.base import BaseModel
 
 
