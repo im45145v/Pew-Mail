@@ -29,9 +29,10 @@ jobs:
           pip install -r requirements.txt
       - name: Syntax check
         run: python -m compileall -q app tests
-      - name: Import the app
-        run: python -c "import app.main"
+      - name: Import every module
+        run: python scripts/check_imports.py
       - name: Tests
+        if: ${{ !cancelled() }}
         run: python -m pytest -q
 
   frontend:
