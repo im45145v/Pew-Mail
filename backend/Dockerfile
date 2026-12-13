@@ -1,52 +1,48 @@
-# Multi-stage Dockerfile for backend
-FROM python:3.15-slim as builder
+# Production image for the backend.
+# Build from the repository root so PewPew's YAML skills (ai_skills/) can be copied in:
+#   docker build -f backend/Dockerfile -t pew-mail-backend .
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    gcc \
+# --- Build stage: compile dependencies (psycopg2 builds from source) ---
+FROM python:3.11-slim AS builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Set working directory
-WORKDIR /app
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
-# Copy requirements
-COPY requirements.txt .
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r /tmp/requirements.txt
 
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# --- Runtime stage ---
+FROM python:3.11-slim
 
-# Production stage
-FROM python:3.15-slim
-
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y \
+# libpq5 is the PostgreSQL client library psycopg2 links against
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
 RUN groupadd -r pewmail && useradd -r -g pewmail pewmail
 
-# Set working directory
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    AI_SKILLS_DIR=/opt/pew-mail/ai_skills
+
+COPY --from=builder /opt/venv /opt/venv
+
 WORKDIR /app
+COPY --chown=pewmail:pewmail backend/ ./
+COPY --chown=pewmail:pewmail ai_skills/ /opt/pew-mail/ai_skills/
 
-# Copy dependencies from builder stage
-COPY --from=builder /usr/local/lib/python3.15/site-packages /usr/local/lib/python3.15/site-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
-
-# Copy application code
-COPY . .
-
-# Change ownership to non-root user
-RUN chown -R pewmail:pewmail /app
-
-# Switch to non-root user
 USER pewmail
 
-# Expose port
 EXPOSE 8000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+# slim images have no curl, so check /health with Python's standard library
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)" || exit 1
 
-# Run application
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
